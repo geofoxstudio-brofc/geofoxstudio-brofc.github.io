@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://geofoxstudio-brofc.github.io/sitemap.xml
