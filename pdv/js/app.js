@@ -3,7 +3,7 @@ import { html, render, useState, useE, E, mudar, ir, admin, plural, aviso, quand
 import { Icone, Logo, Pessoa, Perguntas, Avisos, Modal, Vazio, Botao } from './ui.js';
 import { iniciar, bloquear, sincronizar } from './sessao.js';
 import { kv, modo } from './banco.js';
-import { BoasVindas, Perfis, AcharPc, conectarPorLink } from './telas/entrada.js';
+import { BoasVindas, Perfis, AcharPc, conectarPorLink, trocarModo } from './telas/entrada.js';
 import { Inicio } from './telas/inicio.js';
 import { Vender } from './telas/vender.js';
 import { Historico } from './telas/historico.js';
@@ -47,7 +47,7 @@ function Protegida({ children }) {
 function App() {
   useE();
   return html`${E.outraAba ? html`<main class="entrada boas"><div class="cartao"><h1>O sistema está aberto em outra janela</h1><p>Para não misturar vendas, use uma janela por aparelho.</p><${Botao} tipo="principal largo" onClick=${() => location.reload()}>Usar nesta janela<//></div></main>`
-    : E.erroGeral ? html`<main class="entrada boas"><div class="cartao"><h1>Não consegui abrir</h1><p>${E.erroGeral}</p><${Botao} tipo="principal largo" onClick=${() => location.reload()}>Tentar de novo<//></div></main>`
+    : E.erroGeral ? html`<main class="entrada boas"><div class="cartao"><h1>Não consegui abrir</h1><p>${E.erroGeral}</p><${Botao} tipo="principal largo" onClick=${() => location.reload()}>Tentar de novo<//>${modo() === 'demo' && html`<${Botao} tipo="largo" onClick=${() => trocarModo(null)}>Sair da demonstração<//>`}</div></main>`
     : { carregando: html`<main class="entrada boas"><${Logo} t="120"/><p role="status">${modo() === 'demo' ? 'Preparando a demonstração…' : 'Abrindo…'}</p></main>`, perfis: html`<${Protegida} key="perfis"><${Perfis}/><//>`, aberto: E.eu && html`<${Protegida} key="aberto"><${Aberto}/><//>` }[E.fase] || html`<${BoasVindas}/>`}<${Perguntas}/><${Avisos}/>`;
 }
 
@@ -70,7 +70,7 @@ async function comecar() {
   if (!nativo && navigator.locks) await new Promise(ok => setTimeout(ok, 2000) && navigator.locks.request('tampinha-' + (modo() || 'loja'), { steal: true }, () => { ok(); return new Promise(() => {}); }).catch(e => { ok(); if (e.name === 'AbortError') { bloquear(); mudar({ outraAba: true }); } }));
   mudar({ rota: location.hash.startsWith('#conectar') ? 'inicio' : location.hash.slice(1) || 'inicio' });
   render(html`<${App}/><${Vigia}/>`, document.getElementById('app'));
-  try { if (modo() === 'demo') { await new Promise(r => setTimeout(r, 60)); await (await import('./demo.js')).preparar(); } await iniciar(); await conectarPorLink(); } catch (e) { console.error(e); mudar({ erroGeral: e.message || String(e) }); }
+  try { if (modo() === 'demo') { await new Promise(r => setTimeout(r, 60)); await (await import('./demo.js')).preparar(); } await iniciar(); await conectarPorLink(); } catch (e) { console.error(e); mudar({ erroGeral: modo() === 'demo' && nativo?.salvarParte ? 'A demonstração precisa do "Android System WebView" atualizado. Atualize na Play Store e tente de novo.' : e.message || String(e) }); }
 }
 comecar();
 

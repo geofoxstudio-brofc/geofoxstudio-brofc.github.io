@@ -15,6 +15,9 @@ try {
   if (await js(`+navigator.userAgent.match(/Chrome\\/(\\d+)/)[1] < 114`)) { adb('shell', 'input', 'keyevent', '4'); await espera(1200); } // fecha o aviso de atualizar o celular
   // acerta a altura da barra de cima do Android
   await js(`(addEventListener('touchstart', e => { window.Y0 = e.touches[0].clientY * devicePixelRatio; }, { once: true, capture: true }), 1)`); bate(20, 300); dy = 300 - await ate('window.Y0'); console.log('      barra de cima', Math.round(dy));
+  if (await js(`+navigator.userAgent.match(/Chrome\\/(\\d+)/)[1] < 114`)) { // celular desatualizado: a demonstração não abre, mas explica e deixa sair
+    await toque('Ver a demonstração'); await texto('Não consegui abrir', 90000); await foto('m1-velho'); ok('explica o que atualizar', await js(`document.body.innerText.includes('Android System WebView')`)); await toque('Sair da demonstração'); await texto('Não achei o PC da loja', 40000); ok('sai da demonstração', true); console.log(`Aplicativo instalado (menu, celular desatualizado): ${n} verificações OK`); ws.close(); process.exit();
+  }
   await toque('Ver a demonstração'); await entra(); await espera(700); await js(VIGIA); ok('entra na demonstração tocando na tela', true);
   await abreMais(); await foto('m1-mais'); await vaiPara('Produtos', 'Mais, ');
   for (const t of Object.keys(ITENS).slice(1)) { await abreMais(); await vaiPara(t, 'Mais, '); }

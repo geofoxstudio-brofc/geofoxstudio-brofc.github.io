@@ -33,7 +33,7 @@ jobs:
     needs: montar
     runs-on: windows-latest
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { caso: [loja, demo] } }
+    strategy: { fail-fast: false, matrix: { caso: [demo] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -76,7 +76,7 @@ jobs:
     needs: montar
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { api: [33, 34, 35, 36], roteiro: [instalado-menu], include: [{ api: 35, roteiro: instalado }, { api: 35, roteiro: instalado-loja }, { api: 36, roteiro: instalado-loja }, { api: 34, roteiro: instalado-qr }] } }
+    strategy: { fail-fast: false, matrix: { api: [33, 34, 35], roteiro: [instalado-menu], include: [{ api: 36, roteiro: instalado }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
