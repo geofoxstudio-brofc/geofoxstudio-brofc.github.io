@@ -19,7 +19,7 @@ const vender = async () => {
 let servidor;
 try {
   if (process.env.REABRIR) {
-    await ligar(); await entrar('Ana', '246810'); await quando('depois de atualizar, a loja está inteira', async () => (await estoque()) === 98 && (await js(`import('./js/nuvem.js').then(m => m.aoVivo())`)), 60000);
+    await ligar(); await entrar('Ana', '246810'); await quando('depois de atualizar, a loja está inteira', async () => (await estoque()) === 97 && (await js(`import('./js/nuvem.js').then(m => m.aoVivo())`)), 60000);
   } else if (pc) {
     const t0 = Date.now(); await ligar(); await texto('Criar a loja', 90000); ok(`PC prepara o banco e pede só o nome da loja (${((Date.now() - t0) / 1000).toFixed(1)} s)`, true); await foto('l1-criar');
     await preencher('Nome da loja', 'Adega do João'); await preencher('Seu nome', 'Ana'); await preencher('PIN de 6', '246810'); await preencher('Repita', '246810'); await clicar('Criar loja'); await texto('Guarde este código', 30000); await foto('l2-codigo'); await clicar('Já guardei'); await entrar('Ana', '246810'); ok('loja criada', true);
@@ -33,6 +33,9 @@ try {
     // como puxar da tomada: mata o programa e o banco
     await vender(); await quando('segunda venda guardada', async () => !(await fila())); ws.close(); if (process.platform === 'win32') for (const i of ['Tampinha.exe', 'postgres.exe']) try { execFileSync('taskkill', ['/F', '/IM', i], { stdio: 'ignore' }); } catch { /* já caiu junto */ } else { filho.kill('SIGKILL'); execFileSync('pkill', ['-9', '-f', process.env.TAMPINHA_DADOS + '/loja/banco']); } await espera(2500);
     await ligar(); await entrar('Ana', '246810'); await quando('depois da queda, tudo no lugar', async () => (await estoque()) === 98 && !(await fila()) && (await js(`import('./js/nuvem.js').then(m => m.aoVivo())`)), 60000);
+    // fechado à força pelo Gerenciador de Tarefas: o banco sobra ligado sozinho
+    ws.close(); if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/IM', 'Tampinha.exe'], { stdio: 'ignore' }); else filho.kill('SIGKILL'); await espera(2000);
+    await ligar(); await entrar('Ana', '246810'); await vender(); await quando('banco que sobrou ligado é reaproveitado sem perder nada', async () => (await estoque()) === 97 && !(await fila()), 60000);
     await vai('ajustes'); await clicar('Cópia de segurança'); await texto('Neste PC'); await foto('l3-copia'); console.log('     ', await js(`TampinhaApp.loja.estado().then(JSON.stringify)`)); ok('Windows deixa os celulares falarem com o PC', await js(`TampinhaApp.loja.estado().then(e => e.liberado)`));
   } else {
     const liga = async () => { servidor = spawn('node', ['pdv/testes/servir.cjs', ...process.env.SERVIR.split(' ')], { stdio: ['ignore', 'pipe', 'inherit'], detached: true }); await new Promise((r, e) => { servidor.stdout.on('data', d => String(d).includes('PRONTO') && r()); servidor.on('exit', c => e(new Error('servidor saiu ' + c))); }); };
@@ -40,7 +43,7 @@ try {
     const t0 = Date.now(); await ligar(); await texto('Não achei o PC da loja', 40000); ok('sem o PC, explica o que fazer', true); await foto('l1-nada'); await liga(); await clicar('Procurar de novo'); await texto('Achei a loja Adega do Teste', 20000); ok('celular acha o PC da loja sozinho', true); await foto('l2-achou');
     await preencher('PIN do Admin', '246810'); await clicar('Continuar'); await entrar('Ana', '246810'); ok('entra só com o PIN do Admin', true); await vender(); await quando('venda do celular chega ao PC', async () => (await noPc()) === 99); await foto('l3-vendeu');
     ok('avisos ao vivo', await js(`import('./js/nuvem.js').then(m => m.aoVivo())`)); await quando('cópia trancada fica no celular', async () => /Tampinha copia Adega do Teste .*\.tampinha/.test(adb('shell', 'ls -l /sdcard/Download')), 40000); console.log('     ', adb('shell', 'ls -l /sdcard/Download').trim().split('\n').at(-1));
-    execFileSync('bash', ['-c', `kill -9 ${servidor.pid}; pkill -9 -f 'postgres' || true`]); await espera(1500); await vender(); ok('sem o PC, continua vendendo', (await fila()) >= 1); adb('shell', 'am', 'force-stop', PKG); ws.close(); await espera(1500); await ligar(); await entrar('Ana', '246810'); await texto('Sem', 20000); ok('fechado e aberto sem o PC: a venda continua guardada', (await fila()) >= 1); await foto('l4-sem-pc');
+    execFileSync('bash', ['-c', `kill -9 ${servidor.pid}; pkill -9 -x postgres || true`]); await espera(1500); await vender(); ok('sem o PC, continua vendendo', (await fila()) >= 1); adb('shell', 'am', 'force-stop', PKG); ws.close(); await espera(1500); await ligar(); await entrar('Ana', '246810'); await texto('Sem', 20000); ok('fechado e aberto sem o PC: a venda continua guardada', (await fila()) >= 1); await foto('l4-sem-pc');
     await liga(); await quando('PC voltou: a venda parada chega sozinha', async () => (await noPc()) === 98 && !(await fila()), 60000); ok('sem sair do aplicativo', await tela(/Principal/)); await foto('l5-fim');
   }
   ok('nenhum erro na página: ' + erros.join(' | '), !erros.length); console.log(`Loja no aplicativo instalado (${pc ? 'pc' : 'android'}): ${n} verificações OK`);
@@ -48,5 +51,5 @@ try {
   console.log('FALHOU', e.message, erros.join(' | ')); process.exitCode = 1; await foto('falha').catch(() => {}); console.log('RECADOS', recados.slice(-12).join('\n  ')); console.log('PÁGINA', await js('document.body.innerText.slice(0, 500)').catch(x => x.message));
   if (!pc) console.log(adb('shell', "logcat -d | grep -iE 'chromium|tampinha|AndroidRuntime|ANR in' | tail -40"));
 }
-try { ws?.close(); if (servidor) execFileSync('bash', ['-c', `kill -9 ${servidor.pid}; pkill -9 -f postgres || true`]); } catch { /* já fechou */ }
+try { ws?.close(); if (servidor) execFileSync('bash', ['-c', `kill -9 ${servidor.pid}; pkill -9 -x postgres || true`]); } catch { /* já fechou */ }
 setTimeout(() => process.exit(), 1500);

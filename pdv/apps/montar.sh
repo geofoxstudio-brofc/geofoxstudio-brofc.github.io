@@ -31,5 +31,5 @@ else
   cp "$PG_WIN"/lib/{pgcrypto,plpgsql,dict_snowball}.dll $B/lib/; (cd "$PG_WIN/share" && ls | grep -vx 'locale\|extension\|doc' | xargs -I{} cp -r {} "$T/$B/share/"); mkdir $B/share/extension; cp "$PG_WIN"/share/extension/{plpgsql,pgcrypto}* $B/share/extension/
   echo "{\"name\":\"tampinha\",\"productName\":\"Tampinha\",\"version\":\"$VERSAO\",\"main\":\"main.js\"}" > win/resources/app/package.json
   NODE_PATH="$RESEDIT" node "$AQUI/pc/marca.cjs" win/Tampinha.exe "$AQUI/pc/icone.ico" "$VERSAO"
-  makensis -V2 -NOCD -DVERSAO="$VERSAO" -DPASTA="$T/win" -DICONE="$AQUI/pc/icone.ico" -DSAIDA="$SAIDA/Tampinha-$VERSAO-instalador.exe" "$AQUI/pc/instalador.nsi"
+  makensis -V2 -NOCD ${RAPIDO:+-DRAPIDO} -DVERSAO="$VERSAO" -DPASTA="$T/win" -DICONE="$AQUI/pc/icone.ico" -DSAIDA="$SAIDA/Tampinha-$VERSAO-instalador.exe" "$AQUI/pc/instalador.nsi"
 fi

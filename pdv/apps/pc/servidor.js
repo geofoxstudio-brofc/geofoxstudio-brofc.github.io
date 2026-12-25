@@ -36,12 +36,25 @@ revoke all on schema public from public; grant usage on schema public to anon;`;
 
 class Loja {
   /** pasta: dados deste PC. pg: pasta do Postgres. sql: instalar.sql. copias: onde guardar as cópias. */
-  constructor({ pasta, pg, sql, copias, porta = PORTA, diga = () => {} }) { Object.assign(this, { pasta, pg, sql, copias, diga, porta, banco: path.join(pasta, 'banco'), v: Date.now(), esperando: new Set(), instalada: false, ligada: false, ultimaCopia: 0, copiadoAte: 0, comPin: new Set() }); }
+  constructor({ pasta, pg, sql, copias, porta = PORTA, diga = () => {} }) { Object.assign(this, { pasta, pg, sql, copias, diga, porta, via: { pg, dados: pasta }, banco: path.join(pasta, 'banco'), v: Date.now(), esperando: new Set(), instalada: false, ligada: false, ultimaCopia: 0, copiadoAte: 0, comPin: new Set() }); }
   arq(n) { return path.join(this.pasta, n); }
+  get bancoVia() { return path.join(this.via.dados, 'banco'); }
+  /** O Postgres não cria o banco numa pasta com acento (C:\Users\João). Aí ele entra por um atalho sem acento, que leva às mesmas pastas. */
+  acharCaminho() {
+    this.via = { pg: this.pg, dados: this.pasta }; if (!win || !/[^\x20-\x7e]/.test(this.pg + this.pasta)) return;
+    const alvo = this.via, a = this.segredos.atalho, certo = d => { try { return Object.entries(alvo).every(([n, p]) => fs.realpathSync.native(path.join(d, n)) === fs.realpathSync.native(p)); } catch { return false; } };
+    if (!a || !certo(a)) {
+      if (a) try { for (const n in alvo) fs.unlinkSync(path.join(a, n)); fs.rmdirSync(a); } catch { /* já não existe */ }
+      const d = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Tampinha-' + crypto.randomBytes(5).toString('hex')); fs.mkdirSync(d);
+      for (const [n, p] of Object.entries(alvo)) fs.symlinkSync(p, path.join(d, n), 'junction');
+      this.segredos.atalho = d; this.guardarSegredos();
+    }
+    this.via = { pg: path.join(this.segredos.atalho, 'pg'), dados: path.join(this.segredos.atalho, 'dados') };
+  }
   /** Roda uma ferramenta do Postgres. Sem canos abertos: no Windows o banco os herdaria e a espera não acabaria nunca. */
   rodar(nome, args, limite = 120000) {
     return new Promise((ok, erro) => {
-      const log = fs.openSync(this.arq('preparo.log'), 'a'), p = spawn(path.join(this.pg, 'bin', nome + (win ? '.exe' : '')), args, { stdio: ['ignore', log, log], windowsHide: true, env: { ...process.env, LC_ALL: 'C', PGTZ: 'America/Sao_Paulo' } }), t = setTimeout(() => p.kill(), limite);
+      const log = fs.openSync(this.arq('preparo.log'), 'a'), p = spawn(path.join(this.via.pg, 'bin', nome + (win ? '.exe' : '')), args, { stdio: ['ignore', log, log], windowsHide: true, env: { ...process.env, LC_ALL: 'C', PGTZ: 'America/Sao_Paulo' } }), t = setTimeout(() => p.kill(), limite);
       p.on('error', e => { clearTimeout(t); fs.closeSync(log); erro(e); }); p.on('exit', c => { clearTimeout(t); fs.closeSync(log); ok(c); });
     });
   }
@@ -49,6 +62,7 @@ class Loja {
     fs.mkdirSync(this.pasta, { recursive: true });
     this.segredos = lerJson(this.arq('segredos.json'));
     if (!this.segredos) { this.segredos = { dono: crypto.randomBytes(24).toString('hex'), anon: crypto.randomBytes(24).toString('hex'), copia: crypto.randomBytes(32).toString('hex'), tls: certificado(), chaves: {} }; this.guardarSegredos(); }
+    this.acharCaminho();
     if (!fs.existsSync(path.join(this.banco, 'PG_VERSION'))) await this.criarBanco();
     await this.iniciarBanco();
     const comum = { host: '127.0.0.1', port: this.portaBanco, database: 'postgres', onnotice: () => {}, connect_timeout: 10, fetch_types: false };
@@ -69,7 +83,7 @@ class Loja {
     this.diga('criando o banco');
     const novo = this.banco + '-novo', senha = this.arq('senha.tmp');
     fs.rmSync(novo, { recursive: true, force: true }); fs.writeFileSync(senha, this.segredos.dono, { mode: 0o644 });
-    try { if (await this.rodar('initdb', ['-D', novo, '-U', 'tampinha', '--pwfile=' + senha, '-E', 'UTF8', '--locale=C', '--locale-provider=icu', '--icu-locale=pt-BR', '-A', 'scram-sha-256', '-k'])) throw new Error('Não consegui criar o banco neste PC. ' + this.fimDoLog()); } finally { fs.rmSync(senha, { force: true }); }
+    try { if (await this.rodar('initdb', ['-D', path.join(this.via.dados, 'banco-novo'), '-U', 'tampinha', '--pwfile=' + path.join(this.via.dados, 'senha.tmp'), '-E', 'UTF8', '--locale=C', '--locale-provider=icu', '--icu-locale=pt-BR', '-A', 'scram-sha-256', '-k'])) throw new Error('Não consegui criar o banco neste PC. ' + this.fimDoLog()); } finally { fs.rmSync(senha, { force: true }); }
     fs.appendFileSync(path.join(novo, 'postgresql.conf'), CONFIG);
     fs.renameSync(novo, this.banco); // só passa a valer depois de pronto
   }
@@ -79,9 +93,9 @@ class Loja {
     await this.pararBanco(); // sobrou ligado de um fechamento forçado
     this.portaBanco ||= await livre();
     // Depois de uma queda de luz o próprio Postgres refaz o que faltava antes de responder: pode levar um tempo.
-    if (await this.rodar('pg_ctl', ['start', '-D', this.banco, '-w', '-t', '300', '-l', this.arq('banco.log'), '-o', '-p ' + this.portaBanco], 320000)) throw new Error('O banco deste PC não abriu. ' + this.fimDoLog());
+    if (await this.rodar('pg_ctl', ['start', '-D', this.bancoVia, '-w', '-t', '300', '-l', path.join(this.via.dados, 'banco.log'), '-o', '-p ' + this.portaBanco], 320000)) throw new Error('O banco deste PC não abriu. ' + this.fimDoLog());
   }
-  async pararBanco() { if (fs.existsSync(path.join(this.banco, 'postmaster.pid')) && !(await this.rodar('pg_ctl', ['status', '-D', this.banco]))) await this.rodar('pg_ctl', ['stop', '-D', this.banco, '-m', 'fast', '-w', '-t', '60']); }
+  async pararBanco() { if (fs.existsSync(path.join(this.banco, 'postmaster.pid')) && !(await this.rodar('pg_ctl', ['status', '-D', this.bancoVia]))) await this.rodar('pg_ctl', ['stop', '-D', this.bancoVia, '-m', 'fast', '-w', '-t', '60']); }
   async atualizar() {
     const sql = fs.readFileSync(this.sql, 'utf8'), marca = 'tampinha ' + crypto.createHash('sha256').update(ANTES + sql).digest('hex').slice(0, 32), [x] = await this.dono`select obj_description(to_regnamespace('pdv')::oid, 'pg_namespace') m, to_regclass('pdv.loja') is not null tem`;
     await this.dono.unsafe(`do $$ begin if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if; end $$; alter role anon login password '${this.segredos.anon}'`).simple();

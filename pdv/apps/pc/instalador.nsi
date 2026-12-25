@@ -1,7 +1,11 @@
 ; Instalador do Tampinha para Windows. Só pede permissão uma vez, para o Windows deixar os celulares do Wi-Fi falarem com este PC.
 Unicode true
 ManifestDPIAware true
+!ifdef RAPIDO ; só nos testes: arquivo maior, pronto em segundos
+SetCompressor zlib
+!else
 SetCompressor /SOLID lzma
+!endif
 !include MUI2.nsh
 !include x64.nsh
 !include WinVer.nsh

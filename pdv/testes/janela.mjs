@@ -1,13 +1,15 @@
 // Peças comuns: abre o aplicativo instalado (PC ou Android) e mexe nele de fora, como uma pessoa.
 import { execFileSync, spawn } from 'node:child_process';
 import { readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
-export const [, , tipo, programa, downloads, ...opcoes] = process.argv, pc = tipo === 'pc', PORTA = 9333, FOTOS = process.env.FOTOS || 'fotos', PKG = 'br.com.tampinha.pdv';
+export const [, , tipo, programa, downloads, ...opcoes] = process.argv, pc = tipo === 'pc', FOTOS = process.env.FOTOS || 'fotos', PKG = 'br.com.tampinha.pdv';
 export const espera = ms => new Promise(r => setTimeout(r, ms)), adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', timeout: 30000, maxBuffer: 5e7 });
-export let n = 0, ws, filho; let id = 0; const pend = new Map(); export const erros = [], recados = [];
+export let n = 0, ws, filho; let id = 0, PORTA = 9332; // uma porta nova a cada abertura
+ const pend = new Map(); export const erros = [], recados = [];
 export const ok = (t, c) => { if (!c) throw new Error('NÃO: ' + t); n++; console.log('  ok', t); };
 mkdirSync(FOTOS, { recursive: true });
 
 export async function ligar() {
+  PORTA++;
   if (pc) { filho = spawn(programa, ['--remote-debugging-port=' + PORTA, ...opcoes], { stdio: 'ignore' }); }
   else adb('shell', 'am', 'start', '-W', '-n', PKG + '/.Principal');
   for (let i = 0; ; i++) {
@@ -15,7 +17,7 @@ export async function ligar() {
       if (!pc) { const pid = adb('shell', 'pidof', PKG).trim(); adb('forward', 'tcp:' + PORTA, 'localabstract:webview_devtools_remote_' + pid); }
       const l = await (await fetch(`http://127.0.0.1:${PORTA}/json/list`, { signal: AbortSignal.timeout(4000) })).json(), alvo = l.find(x => x.type === 'page' && /tampinha|appassets/.test(x.url));
       if (alvo) { ws = new WebSocket(alvo.webSocketDebuggerUrl); await new Promise((r, e) => { ws.onopen = r; ws.onerror = () => e(new Error('ws')); }); break; }
-    } catch (e) { if (i > 60) throw e; }
+    } catch (e) { if (i > 45) { if (process.platform === 'win32') console.log(execFileSync('cmd', ['/c', `netstat -ano | findstr ${PORTA} & tasklist | findstr /i "tampinha postgres"`], { encoding: 'latin1' })); throw e; } }
     if (i > 60) throw new Error('o aplicativo não abriu'); await espera(1000);
   }
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.method === 'Runtime.executionContextsCleared') for (const [i, f] of pend) { pend.delete(i); f({ error: { message: 'a página recarregou' } }); } if (d.id) { pend.get(d.id)?.(d); pend.delete(d.id); } else if (d.method === 'Runtime.consoleAPICalled') recados.push(d.params.type + ': ' + d.params.args.map(a => a.value ?? a.description).join(' ')); else if (d.method === 'Debugger.paused') { console.log('PARADO EM', d.params.callFrames.slice(0, 14).map(f => `${f.functionName || '?'} ${(f.url || '').split('/').pop()}:${f.location.lineNumber}:${f.location.columnNumber}`).join(' < ')); ws.send(JSON.stringify({ id: ++id, method: 'Debugger.resume' })); } else if (d.method === 'Log.entryAdded') recados.push(d.params.entry.level + ': ' + d.params.entry.text + ' ' + (d.params.entry.url || '')); else if (d.method === 'Runtime.exceptionThrown') erros.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); };

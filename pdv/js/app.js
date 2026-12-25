@@ -62,6 +62,8 @@ const vigiar = () => {
 function Vigia() { useE(); vigiar(); return null; }
 
 async function comecar() {
+  // Quem deixou a demonstração aberta na versão antiga começa pela loja de verdade.
+  if (local) try { if (!localStorage.getItem('pdv_no_pc')) { localStorage.setItem('pdv_no_pc', '1'); localStorage.removeItem('pdv_modo'); } } catch { /* segue */ }
   // Uma janela por vez: a mais nova assume e a antiga avisa. Os aplicativos só têm uma janela. Se o navegador demorar, abre assim mesmo.
   if (!nativo && navigator.locks) await new Promise(ok => setTimeout(ok, 2000) && navigator.locks.request('tampinha-' + (modo() || 'loja'), { steal: true }, () => { ok(); return new Promise(() => {}); }).catch(e => { ok(); if (e.name === 'AbortError') { bloquear(); mudar({ outraAba: true }); } }));
   mudar({ rota: location.hash.startsWith('#conectar') ? 'inicio' : location.hash.slice(1) || 'inicio' });
