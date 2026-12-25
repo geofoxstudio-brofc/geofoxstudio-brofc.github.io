@@ -19,8 +19,8 @@ async function ligar() {
     } catch (e) { if (i > 60) throw e; }
     if (i > 60) throw new Error('o aplicativo não abriu'); await espera(1000);
   }
-  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { pend.get(d.id)?.(d); pend.delete(d.id); } else if (d.method === 'Runtime.consoleAPICalled') recados.push(d.params.type + ': ' + d.params.args.map(a => a.value ?? a.description).join(' ')); else if (d.method === 'Log.entryAdded') recados.push(d.params.entry.level + ': ' + d.params.entry.text + ' ' + (d.params.entry.url || '')); else if (d.method === 'Runtime.exceptionThrown') erros.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); };
-  await cdp('Runtime.enable'); await cdp('Log.enable');
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { pend.get(d.id)?.(d); pend.delete(d.id); } else if (d.method === 'Runtime.consoleAPICalled') recados.push(d.params.type + ': ' + d.params.args.map(a => a.value ?? a.description).join(' ')); else if (d.method === 'Debugger.paused') { console.log('PARADO EM', d.params.callFrames.slice(0, 14).map(f => `${f.functionName || '?'} ${(f.url || '').split('/').pop()}:${f.location.lineNumber}:${f.location.columnNumber}`).join(' < ')); ws.send(JSON.stringify({ id: ++id, method: 'Debugger.resume' })); } else if (d.method === 'Log.entryAdded') recados.push(d.params.entry.level + ': ' + d.params.entry.text + ' ' + (d.params.entry.url || '')); else if (d.method === 'Runtime.exceptionThrown') erros.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); };
+  if (process.env.DEPURAR) await cdp('Debugger.enable'); await cdp('Runtime.enable'); await cdp('Log.enable');
 }
 const cdp = (method, params = {}) => new Promise((r, e) => { const i = ++id, t = setTimeout(() => e(new Error('sem resposta: ' + method)), 30000); pend.set(i, d => { clearTimeout(t); d.error ? e(new Error(d.error.message)) : r(d.result); }); ws.send(JSON.stringify({ id: i, method, params })); });
 const js = async x => { const r = await cdp('Runtime.evaluate', { expression: `(async () => (${x}))()`, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'erro na página'); return r.result.value; };
@@ -61,6 +61,8 @@ try {
   await ligar(); await entrar(); await texto('Venda em andamento recuperada'); ok('fechado à força: a venda continua lá', true); await foto('11-recuperada');
   ok('nenhum erro na página: ' + erros.join(' | '), !erros.length); console.log(`Aplicativo instalado (${tipo}): ${n} verificações OK`);
 } catch (e) { console.log('FALHOU', e.message, erros.join(' | ')); await foto('falha').catch(() => {}); process.exitCode = 1;
+  if (process.env.DEPURAR) for (let i = 0; i < 4; i++) { ws.send(JSON.stringify({ id: ++id, method: 'Debugger.pause' })); await espera(1500); }
+  if (!pc) console.log(adb('shell', 'top -b -n1 -m 9; free -m; dumpsys activity exit-info ' + PKG + ' | head -30'));
   console.log('RECADOS', recados.slice(-15).join('\n  '));
   console.log('PÁGINA', await js(`JSON.stringify({ url: location.href, pronto: document.readyState, altura: innerHeight, texto: document.body.innerText.slice(0, 300), html: document.body.innerHTML.slice(0, 300), arquivos: performance.getEntriesByType('resource').map(r => r.name.split('/').slice(3).join('/') + ' ' + r.responseStatus + ' ' + Math.round(r.duration)) })`).catch(x => x.message));
   if (!pc) console.log(adb('shell', "logcat -d | grep -iE 'chromium|tampinha|AndroidRuntime|ANR in' | tail -50"));

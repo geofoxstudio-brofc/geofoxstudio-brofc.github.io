@@ -98,7 +98,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
-          script: adb install saida/Tampinha-1.0.0.apk && node pdv/testes/instalado.mjs android
+          script: adb install saida/Tampinha-1.0.0.apk && DEPURAR=${{ matrix.api == 35 && '1' || '' }} node pdv/testes/instalado.mjs android
       - if: always()
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick > /dev/null

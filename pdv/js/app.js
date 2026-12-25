@@ -48,7 +48,8 @@ function App() {
     : { carregando: html`<main class="entrada boas"><${Tampinha} texto="T" t="96"/><p role="status">${modo() === 'demo' ? 'Preparando a demonstração…' : 'Abrindo…'}</p></main>`, perfis: html`<${Perfis}/>`, aberto: html`<${Aberto}/>` }[E.fase] || html`<${BoasVindas}/>`}<${Perguntas}/><${Avisos}/>`;
 }
 
-addEventListener('hashchange', () => { if (!location.hash.startsWith('#conectar')) mudar({ rota: location.hash.slice(1) || 'inicio' }); });
+// Link de conexão com o aplicativo já aberto: começa de novo, já com o link.
+addEventListener('hashchange', () => { if (location.hash.startsWith('#conectar=')) location.reload(); else mudar({ rota: location.hash.slice(1) || 'inicio' }); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); mudar({ instalar: e }); });
 // Ao entrar: volta para a venda em andamento e faz a cópia do dia, se estiver ligada.
 let antes;
@@ -64,7 +65,7 @@ async function comecar() {
   if (!nativo && navigator.locks) await new Promise(ok => setTimeout(ok, 2000) && navigator.locks.request('tampinha-' + (modo() || 'loja'), { steal: true }, () => { ok(); return new Promise(() => {}); }).catch(e => { ok(); if (e.name === 'AbortError') { bloquear(); mudar({ outraAba: true }); } }));
   mudar({ rota: location.hash.startsWith('#conectar') ? 'inicio' : location.hash.slice(1) || 'inicio' });
   render(html`<${App}/><${Vigia}/>`, document.getElementById('app'));
-  try { if (modo() === 'demo') await (await import('./demo.js')).preparar(); await iniciar(); await conectarPorLink(); } catch (e) { console.error(e); mudar({ erroGeral: e.message || String(e) }); }
+  try { if (modo() === 'demo') { await new Promise(r => setTimeout(r, 60)); await (await import('./demo.js')).preparar(); } await iniciar(); await conectarPorLink(); } catch (e) { console.error(e); mudar({ erroGeral: e.message || String(e) }); }
 }
 comecar();
 

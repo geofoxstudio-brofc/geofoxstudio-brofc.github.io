@@ -78,7 +78,7 @@ public class Principal extends Activity {
   @Override protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
     String c = conexao(i);
-    if (c.length() > 0) { setIntent(i); tela.loadUrl("about:blank"); tela.loadUrl("https://" + CASA + "/" + c); }
+    if (c.length() > 0) { setIntent(i); tela.loadUrl("https://" + CASA + "/" + c); }
   }
 
   private class Paginas extends WebViewClient {
@@ -185,7 +185,7 @@ public class Principal extends Activity {
     }
     @JavascriptInterface public void imprimir() {
       runOnUiThread(new Runnable() { @Override public void run() {
-        ((PrintManager) getSystemService(PRINT_SERVICE)).print("Tampinha", tela.createPrintDocumentAdapter("Tampinha"), new PrintAttributes.Builder().build());
+        ((PrintManager) getSystemService(PRINT_SERVICE)).print("Tampinha", tela.createPrintDocumentAdapter("Tampinha"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
       } });
     }
     @JavascriptInterface public void compartilhar(final String texto) {
