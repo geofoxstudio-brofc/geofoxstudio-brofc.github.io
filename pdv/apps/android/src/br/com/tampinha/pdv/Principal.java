@@ -4,11 +4,13 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -35,6 +37,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,9 +50,13 @@ public class Principal extends Activity {
   private WebView tela;
   private PermissionRequest pedidoCamera;
   private ValueCallback<Uri[]> escolha;
+  private Rede rede;
+  private final ExecutorService fila = Executors.newCachedThreadPool();
+  private final Map<Integer, String> respostas = new ConcurrentHashMap<Integer, String>();
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    rede = new Rede(this);
     if (getResources().getConfiguration().smallestScreenWidthDp < 600) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
     montar();
   }
@@ -182,6 +191,26 @@ public class Principal extends Activity {
         if (u != null) { c.clear(); c.put("is_pending", 0); getContentResolver().update(u, c, null, null); }
         return true;
       } catch (Exception e) { return false; }
+    }
+    // Os pedidos ao PC da loja correm por fora; a página é avisada pelo número e então busca a resposta.
+    private void responder(final int id, String r) {
+      respostas.put(id, r);
+      runOnUiThread(new Runnable() { @Override public void run() { tela.evaluateJavascript("window.tampinhaResposta && tampinhaResposta(" + id + ")", null); } });
+    }
+    @JavascriptInterface public String resposta(int id) { return respostas.remove(id); }
+    @JavascriptInterface public void pedir(final int id, final String fn, final String corpo, final int limite) { fila.execute(new Runnable() { @Override public void run() { responder(id, rede.pedir(fn, corpo, limite)); } }); }
+    @JavascriptInterface public void procurar(final int id) { fila.execute(new Runnable() { @Override public void run() { responder(id, rede.procurar(3000).toString()); } }); }
+    @JavascriptInterface public void apontar(String json) { rede.apontar(json); }
+    @JavascriptInterface public String destino() { return rede.destino(); }
+    /** Nas cópias automáticas ficam só as mais novas. Só enxerga (e só apaga) arquivos feitos por este aplicativo. */
+    @JavascriptInterface public void limparCopias(String prefixo, int manter) {
+      if (Build.VERSION.SDK_INT < 29 || !prefixo.startsWith("Tampinha copia ")) return;
+      Uri d = Uri.parse("content://media/external/downloads");
+      Cursor c = getContentResolver().query(d, new String[] { "_id", "_display_name" }, "owner_package_name = ?", new String[] { getPackageName() }, "date_added DESC, _id DESC");
+      if (c == null) return;
+      int n = 0;
+      while (c.moveToNext()) if (c.getString(1).startsWith(prefixo) && ++n > manter) try { getContentResolver().delete(ContentUris.withAppendedId(d, c.getLong(0)), null, null); } catch (SecurityException e) { /* não é deste aplicativo */ }
+      c.close();
     }
     @JavascriptInterface public void imprimir() {
       runOnUiThread(new Runnable() { @Override public void run() {

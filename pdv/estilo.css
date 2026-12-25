@@ -84,6 +84,9 @@ form.estreito { max-width: 380px; }
 .selo.alerta { background: var(--mel-2); color: #6B4200; } .selo.ruim { background: var(--guarana-2); color: var(--guarana); } .selo.bom { background: var(--folha-2); color: var(--garrafa-2); }
 .conta { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--guarana); color: #fff; font-size: .8rem; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
 .vazio { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 48px 16px; color: var(--fosco); } .vazio h3 { color: var(--tinta); font-size: 1.15rem; margin: 0; } .vazio p { max-width: 42ch; } .vazio .botoes { justify-content: center; margin-top: 8px; }
+.roda svg { animation: roda 1.2s linear infinite; color: var(--fosco); }
+@keyframes roda { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .roda svg { animation: none; } }
 .girando { padding: 40px; text-align: center; color: var(--fosco); }
 
 /* etiqueta de gôndola */

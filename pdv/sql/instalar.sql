@@ -26,6 +26,8 @@ create table if not exists pdv.loja (
 );
 -- Tentativas erradas ao conectar um aparelho novo com o PIN do Admin.
 alter table pdv.loja add column if not exists erros int not null default 0, add column if not exists bloqueado_ate timestamptz;
+-- Depois de restaurar uma cópia, quem está abaixo desta versão lê tudo de novo.
+alter table pdv.loja add column if not exists versao_min bigint not null default 0;
 
 create table if not exists pdv.codigos (
   codigo_hash text primary key,
@@ -403,6 +405,12 @@ begin
   return v;
 end $$;
 
+-- Código para trocar o PIN esquecido do Admin. Só o mais novo vale, uma vez.
+create or replace function pdv.codigo_emergencia() returns text language plpgsql as $$
+begin
+  delete from pdv.codigos where tipo = 'emergencia' and usado_em is null;
+  return pdv.novo_codigo('emergencia', interval '50 years');
+end $$;
 create or replace function pdv.usar_codigo(p_codigo text, p_tipo text) returns boolean language plpgsql as $$
 begin
   update pdv.codigos set usado_em = now()
@@ -483,7 +491,7 @@ begin
   if p_tipo !~ '^[a-z_]+$' or to_regprocedure('pdv.op_' || p_tipo || '(jsonb)') is null then perform pdv.erro('Operação desconhecida: ' || p_tipo); end if;
   execute format('select pdv.%I($1)', 'op_' || p_tipo) into r using p_dados;
   -- Resultados com segredo (código de conexão) não ficam guardados.
-  insert into pdv.operacoes (id, tipo, resultado) values (p_op, p_tipo, case when p_tipo = 'convite_criar' then '{}' else r end);
+  insert into pdv.operacoes (id, tipo, resultado) values (p_op, p_tipo, case when p_tipo in ('convite_criar', 'emergencia_criar') then '{}' else r end);
   perform pdv.avisar();
   return coalesce(r, '{}');
 end $$;
@@ -582,6 +590,12 @@ begin
   perform pdv.exigir_admin();
   perform pdv.registrar('aparelho_convite', null, 'Código para conectar aparelho');
   return jsonb_build_object('codigo', pdv.novo_codigo('aparelho', interval '15 minutes'));
+end $$;
+create or replace function pdv.op_emergencia_criar(d jsonb) returns jsonb language plpgsql as $$
+begin
+  perform pdv.exigir_admin();
+  perform pdv.registrar('emergencia_criada', pdv.eu(), 'Código de emergência novo');
+  return jsonb_build_object('codigo', pdv.codigo_emergencia());
 end $$;
 
 create or replace function pdv.op_aparelho_salvar(d jsonb) returns jsonb language plpgsql as $$
@@ -1113,7 +1127,7 @@ begin
   a := pdv.novo_aparelho(p_aparelho);
   perform set_config('pdv.usuario', u.id::text, true), set_config('pdv.aparelho', a->>'id', true);
   perform pdv.registrar('instalacao', null, 'Loja criada: ' || p_loja);
-  return a || jsonb_build_object('usuario_id', u.id);
+  return a || jsonb_build_object('usuario_id', u.id, 'emergencia', pdv.codigo_emergencia());
 end $$;
 
 create or replace function public.pdv_conectar(p_codigo text, p_aparelho text) returns jsonb
@@ -1149,6 +1163,24 @@ begin
   perform set_config('pdv.usuario', u.id::text, true), set_config('pdv.aparelho', a->>'id', true);
   perform pdv.registrar('aparelho_conectado', (a->>'id')::uuid, a->>'nome');
   return a;
+end $$;
+
+-- Esqueceu o PIN do Admin: o código de emergência deixa escolher outro.
+create or replace function public.pdv_emergencia(p_aparelho text, p_usuario uuid, p_codigo text, p_pin text) returns jsonb
+language plpgsql security definer set search_path = pdv, extensions, public as $$
+declare u pdv.usuarios; v_ap uuid;
+begin
+  select id into v_ap from pdv.aparelhos where token_hash = pdv.sha(p_aparelho) and ativo;
+  if not found then return '{"erro":"removido"}'; end if;
+  select * into u from pdv.usuarios where id = p_usuario and papel = 'admin' and ativo for update;
+  if not found then perform pdv.erro('Escolha um Admin.'); end if;
+  perform pdv.conferir_pin(p_pin, 'admin');
+  if not pdv.usar_codigo(p_codigo, 'emergencia') then perform pg_sleep(1); perform pdv.erro('Código de emergência incorreto.'); end if;
+  update pdv.usuarios set pin_hash = crypt(p_pin, gen_salt('bf', 8)), erros = 0, bloqueado_ate = null where id = u.id;
+  update pdv.sessoes set encerrada_em = now() where usuario_id = u.id and encerrada_em is null;
+  perform set_config('pdv.usuario', u.id::text, true), set_config('pdv.aparelho', v_ap::text, true);
+  perform pdv.registrar('acesso_recuperado', u.id, 'PIN de ' || u.nome || ' trocado com o código de emergência', null, null, true);
+  return jsonb_build_object('emergencia', pdv.codigo_emergencia());
 end $$;
 
 create or replace function public.pdv_perfis(p_aparelho text) returns jsonb language sql stable security definer set search_path = pdv, extensions, public as $$
@@ -1225,7 +1257,7 @@ declare v bigint;
 begin
   perform pdv.identificar(p_token);
   select greatest((select coalesce(max(versao), 0) from pdv.produtos), (select coalesce(max(versao), 0) from pdv.clientes), (select coalesce(max(versao), 0) from pdv.categorias)) into v;
-  if p_desde > v then p_desde := 0; end if;
+  if p_desde > v or p_desde < (select versao_min from pdv.loja) then p_desde := 0; end if;
   return jsonb_build_object('versao', v, 'desde', p_desde,
     'loja', (select jsonb_build_object('nome', nome, 'canal', canal, 'config', config) from pdv.loja),
     'eu', (select jsonb_build_object('id', id, 'nome', nome, 'papel', papel, 'cor', cor, 'foto_id', foto_id) from pdv.usuarios where id = pdv.eu()),

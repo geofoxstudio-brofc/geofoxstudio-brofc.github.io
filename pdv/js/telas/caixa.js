@@ -1,4 +1,4 @@
-import { html, useState, E, mudar, brl, r2, soma, aviso, uuid, tentar, admin, FORMAS, quando, hora, dia, perguntar, plural } from '../base.js';
+import { html, useState, E, mudar, brl, r2, soma, aviso, uuid, tentar, admin, FORMAS, quando, hora, dia, perguntar, plural, local } from '../base.js';
 import { Icone, Modal, Campo, Texto, Valor, Vazio, Etiqueta, Selo, Botao, Lista, Titulo, Periodo, usePeriodo, useConsulta, Espera, Escolha, Chave } from '../ui.js';
 import { caixaAtual, enfileirar, usarCaixa } from '../sessao.js';
 import { guardar } from '../banco.js';
@@ -45,7 +45,7 @@ function FecharCaixa({ caixa, fechar }) {
     ${passo === 1 ? html`<${Chave} v=${usar} mudar=${setUsar} rotulo="Contar cédulas e moedas"/>${usar ? html`<${Contador} v=${ced} mudar=${setCed}/>` : html`<${Campo} rotulo="Dinheiro na gaveta"><${Valor} v=${cont.dinheiro} mudar=${x => setCont({ ...cont, dinheiro: x })}/><//>`}
       <p class="nota">Agora some os comprovantes da maquininha e do banco.</p><div class="tripla">${['pix', 'debito', 'credito'].map(k => html`<${Campo} rotulo=${FORMAS[k]}><${Valor} v=${cont[k]} mudar=${x => setCont({ ...cont, [k]: x })}/><//>`)}</div>`
     : html`<${Conferencia} esperado=${esp} contado=${contado}/><div class=${'diferenca ' + (dif === 0 ? 'bom' : 'alerta')}><span>${dif === 0 ? 'Tudo certo' : dif < 0 ? 'Está faltando' : 'Está sobrando'}</span><b>${brl(Math.abs(dif))}</b></div>
-      ${!E.online && html`<p class="nota">Sem internet: se outro aparelho vendeu neste caixa, o valor esperado pode mudar quando a conexão voltar.</p>`}<${Campo} rotulo="Observação"><${Texto} v=${obs} mudar=${setObs} placeholder=${dif ? 'O que pode explicar a diferença?' : ''}/><//>`}<//>`;
+      ${!E.online && html`<p class="nota">${local ? 'Sem o PC da loja' : 'Sem internet'}: se outro aparelho vendeu neste caixa, o valor esperado pode mudar quando a conexão voltar.</p>`}<${Campo} rotulo="Observação"><${Texto} v=${obs} mudar=${setObs} placeholder=${dif ? 'O que pode explicar a diferença?' : ''}/><//>`}<//>`;
 }
 const Conferencia = ({ esperado, contado }) => html`<table class="simples"><thead><tr><th></th><th class="num">Esperado</th>${contado && html`<th class="num">Contado</th><th class="num">Diferença</th>`}</tr></thead><tbody>${Object.keys(FORMAS).filter(k => k in esperado).map(k => { const d = r2((contado?.[k] || 0) - esperado[k]); return html`<tr><td>${FORMAS[k]}</td><td class="num">${brl(esperado[k])}</td>${contado && html`<td class="num">${brl(contado[k] || 0)}</td><td class=${'num ' + (d ? 'ruim' : '')}>${d ? brl(d) : 'Certo'}</td>`}</tr>`; })}</tbody></table>`;
 

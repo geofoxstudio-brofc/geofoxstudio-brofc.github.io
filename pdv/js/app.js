@@ -1,5 +1,5 @@
 // Moldura do aplicativo: menus, estado da sincronização e troca de telas.
-import { html, render, useState, useE, E, mudar, ir, admin, plural, aviso, quando, iso, baixar, nativo, useErrorBoundary, tentar } from './base.js';
+import { html, render, useState, useE, E, mudar, ir, admin, plural, aviso, quando, iso, baixar, nativo, local, useErrorBoundary, tentar } from './base.js';
 import { Icone, Tampinha, Pessoa, Perguntas, Avisos, Modal, Vazio, Botao } from './ui.js';
 import { iniciar, bloquear, sincronizar } from './sessao.js';
 import { kv, modo } from './banco.js';
@@ -17,14 +17,15 @@ import { Ajustes, copiaCompleta } from './telas/ajustes.js';
 
 const TELAS = { inicio: ['Início', Inicio], vender: ['Vender', Vender], caixa: ['Caixa', Caixa], historico: ['Histórico', Historico], produtos: ['Produtos', Produtos], clientes: ['Clientes', Clientes], estoque: ['Estoque', Estoque, 1], contas: ['Contas a pagar', Contas, 1], relatorios: ['Relatórios', Relatorios, 1], ajustes: ['Ajustes', Ajustes] };
 const pode = k => TELAS[k] && (!TELAS[k][2] || admin());
+const sem = local ? 'Sem o PC da loja' : 'Sem internet';
 const marca = k => (k === 'contas' && E.contas?.vencidas) || (k === 'estoque' && estoqueBaixo().length) || 0;
 
 function Nuvem({ curto }) {
-  const [ver, setVer] = useState(false), n = E.fila.length, erros = E.fila.filter(f => f.erro), [i, t, c] = erros.length ? ['alerta', plural(erros.length, 'item com problema', 'itens com problema'), 'ruim'] : !E.online ? ['semnuvem', n ? `Sem internet, ${n} para enviar` : 'Sem internet', 'alerta'] : n ? ['girar', `Enviando ${n}`, 'alerta'] : E.falha ? ['alerta', 'Falha ao sincronizar', 'ruim'] : ['nuvem', 'Tudo salvo na nuvem', ''];
+  const [ver, setVer] = useState(false), n = E.fila.length, erros = E.fila.filter(f => f.erro), [i, t, c] = erros.length ? ['alerta', plural(erros.length, 'item com problema', 'itens com problema'), 'ruim'] : !E.online ? ['semnuvem', n ? `${sem}, ${n} para enviar` : sem, 'alerta'] : n ? ['girar', `Enviando ${n}`, 'alerta'] : E.falha ? ['alerta', 'Falha ao sincronizar', 'ruim'] : ['nuvem', local ? 'Tudo salvo' : 'Tudo salvo na nuvem', ''];
   const NOMES = { venda: 'Venda', caixa_abrir: 'Abertura de caixa', caixa_fechar: 'Fechamento de caixa', caixa_mov: 'Sangria ou suprimento', cliente_salvar: 'Cliente', fiado_receber: 'Recebimento de fiado', pedido_salvar: 'Pedido em aberto', pedido_descartar: 'Pedido descartado' };
   return html`<button type="button" class=${'nuvem ' + c} aria-label=${t} onClick=${() => setVer(true)}><${Icone} n=${i} t="18"/>${!curto && html`<span>${t}</span>`}${curto && n > 0 && html`<b class="conta">${n}</b>`}</button>
     ${ver && html`<${Modal} titulo="Sincronização" classe="estreito" aoFechar=${() => setVer(false)} rodape=${html`${erros.length > 0 && html`<${Botao} n="baixar" onClick=${() => baixar(`pendentes ${iso()}.json`, JSON.stringify(E.fila.map(f => ({ ...f.op, erro: f.erro })), null, 1), 'application/json')}>Baixar pendentes<//>`}<${Botao} tipo="principal" n="girar" onClick=${() => sincronizar()}>Sincronizar agora<//>`}>
-      <p>${n ? `${plural(n, 'registro está guardado', 'registros estão guardados')} neste aparelho e ${n === 1 ? 'será enviado' : 'serão enviados'} quando houver internet. Pode fechar e abrir de novo: nada se perde.` : E.online ? 'Tudo que foi feito neste aparelho já está na nuvem.' : 'Sem internet. Pode continuar vendendo.'}</p>${E.falha && html`<p class="nota alerta">${E.falha}</p>`}
+      <p>${n ? `${plural(n, 'registro está guardado', 'registros estão guardados')} neste aparelho e ${n === 1 ? 'será enviado' : 'serão enviados'} quando houver ${local ? 'conexão com o PC da loja' : 'internet'}. Pode fechar e abrir de novo: nada se perde.` : E.online ? `Tudo que foi feito neste aparelho já está ${!local ? 'na nuvem' : E.servidorAqui ? 'guardado neste PC' : 'no PC da loja'}.` : sem + '. Pode continuar vendendo.'}</p>${E.falha && html`<p class="nota alerta">${E.falha}</p>`}
       <ul class="linhas">${E.fila.map(f => html`<li key=${f.n}><span><strong>${NOMES[f.op.tipo]} ${f.op.dados.numero || f.op.dados.nome || ''}</strong><small>${quando(f.op.quando)}</small>${f.erro && html`<small class="ruim">${f.erro}</small>`}</span></li>`)}</ul>${E.ultimaSinc && html`<p class="nota">Última sincronização: ${quando(E.ultimaSinc).toLowerCase()}.</p>`}<//>`}`;
 }
 const Item = ({ k, fechar }) => { const n = marca(k); return html`<a href=${'#' + k} class=${E.rota === k ? 'ativo' : ''} aria-current=${E.rota === k ? 'page' : null} onClick=${fechar}><${Icone} n=${k}/><span>${TELAS[k][0]}</span>${n > 0 && html`<b class="conta">${n}</b>`}</a>`; };
@@ -56,7 +57,7 @@ let antes;
 const vigiar = () => {
   if (E.eu?.id === antes) return; antes = E.eu?.id; if (!E.eu) return;
   if (E.carrinho?.itens.length) { ir('vender'); aviso('Venda em andamento recuperada'); }
-  if (admin()) setTimeout(async () => { if (E.online && admin() && (await kv('copia_auto')) && (await kv('ultima_copia')) !== iso()) copiaCompleta().catch(() => {}); }, 8000);
+  if (admin()) setTimeout(async () => { if (E.online && admin() && (local ? !E.servidorAqui && (await kv('copia_auto')) !== false && Date.now() - ((await kv('copia_em')) || 0) > 3 * 36e5 : (await kv('copia_auto')) && (await kv('ultima_copia')) !== iso())) copiaCompleta(true).catch(() => {}); }, 8000);
 };
 function Vigia() { useE(); vigiar(); return null; }
 

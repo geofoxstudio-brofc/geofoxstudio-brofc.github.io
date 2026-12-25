@@ -2,10 +2,13 @@
 export { html, render, useState, useEffect, useLayoutEffect, useRef, useMemo, useErrorBoundary } from '../vendor/preact.js';
 import { useState, useLayoutEffect } from '../vendor/preact.js';
 
+/** Aplicativos instalados: o servidor é o PC da loja, no Wi-Fi. No navegador continua sendo o endereço do config.js. */
+export const local = !!window.PDV?.local;
+
 // ---------- estado único do aplicativo
 const ouvintes = new Set();
 export const E = {
-  fase: 'carregando', rota: 'inicio', online: navigator.onLine, sincronizando: false, pulso: 0,
+  fase: 'carregando', rota: 'inicio', online: local || navigator.onLine, servidorAqui: false, sincronizando: false, pulso: 0,
   pc: matchMedia('(min-width: 900px)').matches, toque: matchMedia('(pointer: coarse)').matches,
   loja: null, aparelho: null, usuarios: [], eu: null, sessao: null,
   produtos: new Map(), clientes: new Map(), categorias: [], caixas: [], pedidos: [], contas: null, custos: {}, fotos: new Map(),
@@ -83,15 +86,16 @@ export const ir = rota => { if (location.hash !== '#' + rota) location.hash = ro
 
 /** Só existe dentro do APK (Android) e do .exe (PC): salvar, imprimir e compartilhar pelo sistema. */
 export const nativo = window.TampinhaApp;
-export async function baixar(nome, conteudo, tipo = 'application/octet-stream') {
+export async function baixar(nome, conteudo, tipo = 'application/octet-stream', quieto = false) {
+  const dizer = quieto ? () => {} : aviso;
   const b = conteudo instanceof Blob ? conteudo : new Blob([conteudo], { type: tipo });
   if (nativo?.salvarParte) { // no Android vai em pedaços pequenos, para caber na memória
     const u = new Uint8Array(await b.arrayBuffer()), P = 393216;
     nativo.salvarInicio();
     for (let i = 0; i < u.length; i += P) { let t = ''; for (let j = i; j < Math.min(u.length, i + P); j += 8192) t += String.fromCharCode(...u.subarray(j, Math.min(u.length, i + P, j + 8192))); nativo.salvarParte(btoa(t)); }
-    return nativo.salvarFim(nome.replace(/[\\/:*?"<>|]/g, '-'), b.type || tipo) ? aviso('Salvo na pasta Downloads: ' + nome) : aviso('Não consegui salvar o arquivo.', 'erro');
+    return nativo.salvarFim(nome.replace(/[\\/:*?"<>|]/g, '-'), b.type || tipo) ? dizer('Salvo na pasta Downloads: ' + nome) : dizer('Não consegui salvar o arquivo.', 'erro');
   }
-  if (nativo?.salvar) { const n = await nativo.salvar(nome, new Uint8Array(await b.arrayBuffer())); return n ? aviso('Salvo na pasta Downloads: ' + n) : aviso('Não consegui salvar o arquivo.', 'erro'); }
+  if (nativo?.salvar) { const n = await nativo.salvar(nome, new Uint8Array(await b.arrayBuffer())); return n ? dizer('Salvo na pasta Downloads: ' + n) : dizer('Não consegui salvar o arquivo.', 'erro'); }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(b);
   a.download = nome;

@@ -1,7 +1,7 @@
 // Aparelho, entrada por PIN, fila offline e sincronização.
-import { E, mudar, aviso, uuid, admin, cfg, r2 } from './base.js';
+import { E, mudar, aviso, uuid, admin, cfg, r2, local } from './base.js';
 import { kv, guardar, todos, transacao, modo } from './banco.js';
-import { rpc, ouvir, pararDeOuvir, definirServidor, servidor, SemRede, Recusado, aoVivo } from './nuvem.js';
+import { rpc, loja, ouvir, pararDeOuvir, definirServidor, servidor, SemRede, Recusado, aoVivo } from './nuvem.js';
 
 // ---------- criptografia do navegador
 const enc = new TextEncoder();
@@ -29,10 +29,12 @@ async function destrancar(usuario, pin) {
 // ---------- início
 export async function iniciar() {
   definirServidor((await kv('servidor')) || window.PDV);
+  if (loja) E.servidorAqui = (await loja.estado()).papel === 'servidor';
   const [aparelho, perfis, fila, seq, caixaId, enviados] = await Promise.all([kv('aparelho'), kv('perfis'), todos('fila'), kv('seq'), kv('caixa'), kv('enviados')]);
   const fotos = new Map();
   mudar({ aparelho, fila, enviados: enviados || [], seq: seq || 0, caixaId, fotos, loja: perfis?.loja, usuarios: perfis?.usuarios || [] });
   await lerFotos();
+  if (!aparelho && loja && modo() !== 'demo') return mudar({ fase: 'procurar' });
   if (!aparelho) return mudar({ fase: modo() === 'demo' || servidor().url ? await situacao() : 'boasvindas' });
   mudar({ fase: 'perfis' });
   atualizarPerfis();
@@ -45,7 +47,7 @@ export async function registrarAparelho(a) {
   await guardar('aparelho', aparelho);
   if (modo() !== 'demo') await guardar('servidor', servidor());
   navigator.storage?.persist?.();
-  mudar({ aparelho });
+  mudar({ aparelho, emergencia: a.emergencia });
   await atualizarPerfis();
   mudar({ fase: 'perfis' });
 }
@@ -80,7 +82,7 @@ async function obterSessao(usuario, pin) {
   } catch (e) {
     if (!(e instanceof SemRede)) throw e;
     const s = await destrancar(usuario, pin);
-    if (s === null) throw new Error('Sem internet. Nesta primeira vez neste aparelho é preciso estar conectado.');
+    if (s === null) throw new Error((local ? new SemRede().message : 'Sem internet.') + ' Na primeira vez de cada pessoa é preciso ter conexão.');
     if (s === false) {
       if (++errosLocais >= 5) { travadoAte = Date.now() + 60000; errosLocais = 0; }
       throw new Error('PIN incorreto.');
@@ -89,12 +91,19 @@ async function obterSessao(usuario, pin) {
     return s;
   }
 }
+/** A loja voltou de uma cópia mais antiga que o acesso desta pessoa: as vendas dela que ficaram paradas aqui valem com o acesso novo. */
+async function reassinar(s) {
+  for (const f of E.fila) if (f.erro === 'Assinatura inválida.' && f.op.usuario === s.usuario.id && f.sessao !== s.sessao) {
+    f.assinatura = await assinar(f.corpo, s.token); f.sessao = s.sessao; delete f.erro; await transacao(['fila'], l => l.put(f));
+  }
+}
 export async function entrar(usuario, pin) {
   const s = await obterSessao(usuario, pin);
+  await reassinar(s);
   await carregarLocal(s.usuario);
   mudar({ sessao: { token: s.token, id: s.sessao }, eu: s.usuario, fase: 'aberto', custos: {} });
   tocar();
-  sincronizar().then(() => E.online && E.sessao && rpc('pdv_backup_do_dia', { p_token: E.sessao.token }, 90000)).catch(() => {});
+  sincronizar().then(() => !local && E.online && E.sessao && rpc('pdv_backup_do_dia', { p_token: E.sessao.token }, 90000)).catch(() => {});
 }
 /** PIN do Admin para liberar uma única operação, mesmo sem internet. */
 export async function autorizar(op, usuario, pin) {
@@ -321,7 +330,7 @@ async function umaVez() {
 
 // Tenta de novo sozinho: ao voltar a internet, ao abrir a tela e de tempos em tempos.
 addEventListener('online', () => { mudar({ online: true }); E.sessao ? sincronizar() : E.aparelho && atualizarPerfis(); });
-addEventListener('offline', () => { mudar({ online: false }); pararDeOuvir(); });
+addEventListener('offline', () => { if (local) return; mudar({ online: false }); pararDeOuvir(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { conferirParado(); if (E.sessao) sincronizar(); } });
 setInterval(() => {
   if (!E.aparelho || document.hidden && !E.fila.length) return;
