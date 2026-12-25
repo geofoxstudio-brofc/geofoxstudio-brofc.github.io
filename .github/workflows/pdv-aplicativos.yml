@@ -10,6 +10,7 @@ jobs:
   montar:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { qual: [apk, exe] } }
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -21,9 +22,9 @@ jobs:
       - env: { SENHA: teste123 }
         run: |
           export SAIDA=$PWD/saida CHAVE=$PWD/ferr/teste.jks ANDROID_JAR=/usr/lib/android-sdk/platforms/android-23/android.jar ELECTRON_WIN=$PWD/ferr/electron-v$ELECTRON-win32-x64.zip RESEDIT=$PWD/ferr/node_modules
-          TRABALHO=$PWD/t1 bash pdv/apps/montar.sh apk; TRABALHO=$PWD/t2 bash pdv/apps/montar.sh exe; ls -la saida
+          TRABALHO=$PWD/t bash pdv/apps/montar.sh ${{ matrix.qual }}; ls -la saida
       - uses: actions/upload-artifact@v4
-        with: { name: instaladores, path: saida/, retention-days: 1, compression-level: 0 }
+        with: { name: 'instalador-${{ matrix.qual }}', path: saida/, retention-days: 1, compression-level: 0 }
   windows:
     needs: montar
     runs-on: windows-latest
@@ -33,7 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: instaladores, path: saida }
+        with: { name: instalador-exe, path: saida }
       - shell: pwsh
         run: |
           $i = (Get-ChildItem saida\*.exe).FullName
@@ -51,8 +52,13 @@ jobs:
           "desinstalou: $(-not (Test-Path $p))   dados guardados: $(Test-Path "$env:APPDATA\Tampinha\IndexedDB")"
           exit $r
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: fotos-windows, path: fotos/, retention-days: 1 }
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem fotos\*.png | ForEach-Object {
+            $b = [Drawing.Image]::FromFile($_.FullName); $m = New-Object Drawing.Bitmap $b, 760, ([int](760 * $b.Height / $b.Width)); $o = New-Object IO.MemoryStream; $m.Save($o, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "FOTO $($_.BaseName)"; [Convert]::ToBase64String($o.ToArray()) -split '(.{4000})' | Where-Object { $_ }; "FIM"
+          }
   android:
     needs: montar
     runs-on: ubuntu-24.04
@@ -63,7 +69,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: instaladores, path: saida }
+        with: { name: instalador-apk, path: saida }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -78,5 +84,6 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
           script: adb install saida/Tampinha-1.0.0.apk && node pdv/testes/instalado.mjs android
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'fotos-android-${{ matrix.api }}', path: fotos/, retention-days: 1 }
+        run: |
+          sudo apt-get install -y -qq imagemagick > /dev/null
+          for f in fotos/*.png; do echo "FOTO $(basename $f .png)"; convert "$f" -resize 330x -quality 45 jpg:- | base64 -w 4000; echo FIM; done

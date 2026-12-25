@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 const [, , tipo, programa, downloads, ...opcoes] = process.argv, pc = tipo === 'pc', PORTA = 9333, FOTOS = process.env.FOTOS || 'fotos', PKG = 'br.com.tampinha.pdv';
 const espera = ms => new Promise(r => setTimeout(r, ms)), adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', timeout: 30000, maxBuffer: 5e7 });
-let n = 0, ws, filho, id = 0; const pend = new Map(), erros = [];
+let n = 0, ws, filho, id = 0; const pend = new Map(), erros = [], recados = [];
 const ok = (t, c) => { if (!c) throw new Error('NÃO: ' + t); n++; console.log('  ok', t); };
 mkdirSync(FOTOS, { recursive: true });
 
@@ -19,8 +19,8 @@ async function ligar() {
     } catch (e) { if (i > 60) throw e; }
     if (i > 60) throw new Error('o aplicativo não abriu'); await espera(1000);
   }
-  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { pend.get(d.id)?.(d); pend.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') erros.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); };
-  await cdp('Runtime.enable');
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { pend.get(d.id)?.(d); pend.delete(d.id); } else if (d.method === 'Runtime.consoleAPICalled') recados.push(d.params.type + ': ' + d.params.args.map(a => a.value ?? a.description).join(' ')); else if (d.method === 'Log.entryAdded') recados.push(d.params.entry.level + ': ' + d.params.entry.text + ' ' + (d.params.entry.url || '')); else if (d.method === 'Runtime.exceptionThrown') erros.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); };
+  await cdp('Runtime.enable'); await cdp('Log.enable');
 }
 const cdp = (method, params = {}) => new Promise((r, e) => { const i = ++id, t = setTimeout(() => e(new Error('sem resposta: ' + method)), 30000); pend.set(i, d => { clearTimeout(t); d.error ? e(new Error(d.error.message)) : r(d.result); }); ws.send(JSON.stringify({ id: i, method, params })); });
 const js = async x => { const r = await cdp('Runtime.evaluate', { expression: `(async () => (${x}))()`, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'erro na página'); return r.result.value; };
@@ -40,7 +40,7 @@ try {
   const t0 = Date.now(); await ligar(); await texto('Ver a demonstração', 40000); ok(`abre a primeira tela (${((Date.now() - t0) / 1000).toFixed(1)} s)`, true); console.log('     ', await js('navigator.userAgent')); await foto('1-abertura');
   await clicar('Ver a demonstração'); await entrar(); ok('demonstração pronta, entra com PIN', true); await espera(800); await foto('2-inicio');
   await vender(); await js(`document.querySelectorAll('.produto')[0].click()`); await espera(300); if (await js(`!!document.querySelector('dialog[open]')`)) await js(`(document.querySelector('dialog[open] .produto, dialog[open] li button') || document.querySelector('dialog[open] button')).click()`); await espera(300); await foto('3-vender');
-  if (await js(`!!document.querySelector('.barra-carrinho')`)) await clicar('Ver venda'); await clicar('Concluir'); await texto('Conte o dinheiro'); await js(`document.querySelector('dialog[open] input:not([type=checkbox])').focus()`); await cdp('Input.insertText', { text: '10000' }); await clicar('Abrir caixa'); await ate(`!document.querySelector('dialog[open]')`); ok('abre o caixa', true); await clicar('Concluir'); await clicar('Pix'); await espera(300); await foto('4-pagamento'); await clicar('Concluir venda'); await texto('Venda concluída'); ok('faz uma venda', true); await foto('5-recibo'); await clicar('Nova venda');
+  if (await js(`!!document.querySelector('.barra-carrinho')`)) await clicar('Ver venda'); await clicar('Concluir'); await texto('Conte o dinheiro'); await js(`document.querySelector('dialog[open] input:not([type=checkbox])').focus()`); await cdp('Input.insertText', { text: '10000' }); await clicar('Abrir caixa'); await ate(`!document.body.innerText.includes('Conte o dinheiro')`); ok('abre o caixa', true); await clicar('Concluir'); await clicar('Pix'); await espera(300); await foto('4-pagamento'); await clicar('Concluir venda'); await texto('Venda concluída'); ok('faz uma venda', true); await foto('5-recibo'); await clicar('Nova venda');
   await vai('relatorios'); await clicar('Excel'); await texto('Salvo na pasta Downloads', 30000); const x = await baixado(/relatorio .*\.xlsx/); console.log('     ', x); ok('Excel na pasta Downloads', x);
   await clicar('PDF');
   if (pc) { const p = await baixado(/relatorio .*\.pdf/); console.log('     ', p); ok('PDF na pasta Downloads', p); } else { ok('PDF abre a tela de impressão do Android', await tela(/printspooler/i)); await espera(2500); await foto('6-imprimir'); adb('shell', 'input', 'keyevent', '4'); await espera(1500); if (await tela(/printspooler/i)) adb('shell', 'input', 'keyevent', '4'); ok('volta da impressão', await tela(/Principal/)); }
@@ -56,9 +56,13 @@ try {
   }
   // fechamento forçado no meio de uma venda
   await vender(); await js(`document.querySelectorAll('.produto')[0].click()`); await espera(300); if (await js(`!!document.querySelector('dialog[open]')`)) await js(`(document.querySelector('dialog[open] .produto, dialog[open] li button') || document.querySelector('dialog[open] button')).click()`); await espera(900);
-  ws.close(); if (pc) { if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/PID', String(filho.pid)]); else filho.kill('SIGKILL'); } else adb('shell', 'am', 'force-stop', PKG); await espera(2500);
+  ws.close(); if (pc) { if (process.platform === 'win32') try { execFileSync('taskkill', ['/F', '/IM', 'Tampinha.exe'], { stdio: 'ignore' }); } catch { /* parte dele já tinha fechado junto */ } else filho.kill('SIGKILL'); } else adb('shell', 'am', 'force-stop', PKG); await espera(2500);
   await ligar(); await entrar(); await texto('Venda em andamento recuperada'); ok('fechado à força: a venda continua lá', true); await foto('11-recuperada');
   ok('nenhum erro na página: ' + erros.join(' | '), !erros.length); console.log(`Aplicativo instalado (${tipo}): ${n} verificações OK`);
-} catch (e) { console.log('FALHOU', e.message, erros.join(' | ')); await foto('falha').catch(() => {}); process.exitCode = 1; }
+} catch (e) { console.log('FALHOU', e.message, erros.join(' | ')); await foto('falha').catch(() => {}); process.exitCode = 1;
+  console.log('RECADOS', recados.slice(-15).join('\n  '));
+  console.log('PÁGINA', await js(`JSON.stringify({ url: location.href, pronto: document.readyState, altura: innerHeight, texto: document.body.innerText.slice(0, 300), html: document.body.innerHTML.slice(0, 300), arquivos: performance.getEntriesByType('resource').map(r => r.name.split('/').slice(3).join('/') + ' ' + r.responseStatus + ' ' + Math.round(r.duration)) })`).catch(x => x.message));
+  if (!pc) console.log(adb('shell', "logcat -d | grep -iE 'chromium|tampinha|AndroidRuntime|ANR in' | tail -50"));
+}
 try { ws?.close(); if (pc) filho?.kill(); } catch { /* já fechou */ }
 setTimeout(() => process.exit(), 1500);
