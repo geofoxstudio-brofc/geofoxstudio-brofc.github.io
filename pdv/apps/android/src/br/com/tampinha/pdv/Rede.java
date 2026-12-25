@@ -109,10 +109,14 @@ class Rede {
           JSONObject j = new JSONObject(new String(r.getData(), 0, r.getLength(), "UTF-8"));
           if (!"tampinha".equals(j.optString("t")) || !j.optString("digital").matches("[0-9a-f]{64}")) continue;
           String ip = r.getAddress().getHostAddress();
-          synchronized (achados) { // o mesmo PC pode responder por dois endereços (cabo e Wi-Fi), e nem todos servem: ficam os dois
+          synchronized (achados) { // o mesmo PC pode ter dois endereços (cabo e Wi-Fi), e nem todos servem: ficam todos, com o que respondeu na frente
             JSONObject x = achados.get(j.getString("digital"));
-            if (x == null) achados.put(j.getString("digital"), new JSONObject().put("nome", j.optString("nome")).put("ip", ip).put("ips", new JSONArray().put(ip)).put("porta", j.getInt("porta")).put("digital", j.getString("digital")));
-            else if (!("," + x.getJSONArray("ips").join(",") + ",").contains("\"" + ip + "\"")) x.getJSONArray("ips").put(ip);
+            if (x == null) achados.put(j.getString("digital"), x = new JSONObject().put("nome", j.optString("nome")).put("ip", ip).put("ips", new JSONArray()).put("porta", j.getInt("porta")).put("digital", j.getString("digital")));
+            Set<String> l = new LinkedHashSet<String>(); JSONArray ja = x.getJSONArray("ips"), dele = j.optJSONArray("ips");
+            for (int i = 0; i < ja.length(); i++) l.add(ja.getString(i));
+            l.add(ip);
+            for (int i = 0; dele != null && i < dele.length() && i < 5; i++) if (dele.getString(i).matches("[0-9.]{7,15}")) l.add(dele.getString(i));
+            x.put("ips", new JSONArray(l));
           }
           fim = Math.min(fim, System.currentTimeMillis() + 500);
         } catch (SocketTimeoutException e) { if (!achados.isEmpty()) fim = Math.min(fim, System.currentTimeMillis() + 300); } catch (JSONException e) { /* recado de outro programa */ }
@@ -165,7 +169,7 @@ class Rede {
     try {
       c.setSSLSocketFactory(tls(d.getString("digital")).getSocketFactory());
       c.setHostnameVerifier(new HostnameVerifier() { @Override public boolean verify(String h, SSLSession s) { return true; } }); // o endereço muda; quem identifica o PC é a digital
-      c.setConnectTimeout(4000); c.setReadTimeout(Math.max(limite, 5000)); c.setUseCaches(false); c.setDoOutput(true); c.setRequestMethod("POST"); c.setRequestProperty("Content-Type", "application/json");
+      c.setConnectTimeout(3000); c.setReadTimeout(Math.max(limite, 5000)); c.setUseCaches(false); c.setDoOutput(true); c.setRequestMethod("POST"); c.setRequestProperty("Content-Type", "application/json");
       byte[] b = corpo.getBytes("UTF-8"); c.setFixedLengthStreamingMode(b.length);
       OutputStream o = c.getOutputStream(); o.write(b); o.close();
       int s = c.getResponseCode();

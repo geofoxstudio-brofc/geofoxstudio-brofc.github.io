@@ -26,7 +26,7 @@ function procurar(ms = 2500) {
     let fechado = false; const fechar = () => { if (fechado) return; fechado = true; clearInterval(t); try { s.close(); } catch {} fim([...achados.values()]); };
     const t = setInterval(manda, 700); setTimeout(fechar, ms);
     s.on('error', fechar);
-    s.on('message', (m, de) => { try { const r = JSON.parse(m); if (r.t !== 'tampinha' || !/^[0-9a-f]{64}$/.test(r.digital)) return; if (!achados.size) setTimeout(fechar, 500); const x = achados.get(r.digital); if (!x) achados.set(r.digital, { nome: String(r.nome), ip: de.address, ips: [de.address], porta: +r.porta, digital: r.digital }); else if (!x.ips.includes(de.address)) x.ips.push(de.address); /* cabo e Wi-Fi: nem todo endereço serve */ } catch { /* recado de outro programa */ } });
+    s.on('message', (m, de) => { try { const r = JSON.parse(m); if (r.t !== 'tampinha' || !/^[0-9a-f]{64}$/.test(r.digital)) return; if (!achados.size) setTimeout(fechar, 500); /* cabo e Wi-Fi: nem todo endereço serve, então ficam todos, com o que respondeu na frente */ const x = achados.get(r.digital) || { nome: String(r.nome), ip: de.address, ips: [], porta: +r.porta, digital: r.digital }; achados.set(r.digital, x); x.ips = [...new Set([...x.ips, de.address, ...(Array.isArray(r.ips) ? r.ips.filter(i => /^[\d.]{7,15}$/.test(i)).slice(0, 5) : [])])]; } catch { /* recado de outro programa */ } });
     s.bind(() => { s.setBroadcast(true); manda(); });
   });
 }

@@ -162,7 +162,7 @@ class Loja {
     s.on('error', e => this.diga(e.message)); if (!this.portaRede) this.diga('nenhuma porta livre');
     const u = (this.udp = dgram.createSocket({ type: 'udp4', reuseAddr: true }));
     u.on('error', e => this.diga(e.message));
-    u.on('message', (m, de) => { if (String(m) === PERGUNTA && this.instalada) u.send(JSON.stringify({ t: 'tampinha', nome: this.nome, porta: this.portaRede, digital: this.digital }), de.port, de.address, () => {}); });
+    u.on('message', (m, de) => { if (String(m) === PERGUNTA && this.instalada) u.send(JSON.stringify({ t: 'tampinha', nome: this.nome, porta: this.portaRede, digital: this.digital, ips: placas().map(p => p.address).slice(0, 5) }), de.port, de.address, () => {}); });
     await new Promise(ok => { u.once('error', ok); u.bind(this.porta, ok); });
   }
   endereco() { return { ips: placas().map(p => p.address), porta: this.portaRede, digital: this.digital }; }
