@@ -1,5 +1,5 @@
 // Deixa o aplicativo abrir sem internet. A versão é trocada por ferramentas/versao.mjs.
-const VERSAO = '51266c6f76';
+const VERSAO = '64c92f0c61';
 const ARQUIVOS = ["./","config.js","estilo.css","icones/icone-180.png","icones/icone-192.png","icones/icone-512.png","icones/icone-mascara.png","icones/icone.svg","js/app.js","js/banco.js","js/base.js","js/carrinho.js","js/icones.js","js/nuvem.js","js/planilha.js","js/recibo.js","js/sessao.js","js/telas/ajustes.js","js/telas/caixa.js","js/telas/clientes.js","js/telas/contas.js","js/telas/entrada.js","js/telas/estoque.js","js/telas/historico.js","js/telas/inicio.js","js/telas/produtos.js","js/telas/relatorios.js","js/telas/vender.js","js/ui.js","manifest.webmanifest","vendor/archivo.woff2","vendor/leitor.js","vendor/leitor.wasm","vendor/preact.js","vendor/qr.js"];
 const NOME = 'tampinha-' + VERSAO;
 self.addEventListener('install', e => e.waitUntil(caches.open(NOME).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' }))))));

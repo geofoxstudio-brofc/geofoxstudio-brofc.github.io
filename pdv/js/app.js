@@ -60,8 +60,8 @@ const vigiar = () => {
 function Vigia() { useE(); vigiar(); return null; }
 
 async function comecar() {
-  // Uma janela por vez: a mais nova assume e a antiga avisa.
-  if (navigator.locks) await new Promise(ok => navigator.locks.request('tampinha-' + (modo() || 'loja'), { steal: true }, () => { ok(); return new Promise(() => {}); }).catch(() => { bloquear(); mudar({ outraAba: true }); }));
+  // Uma janela por vez: a mais nova assume e a antiga avisa. Os aplicativos só têm uma janela. Se o navegador demorar, abre assim mesmo.
+  if (!nativo && navigator.locks) await new Promise(ok => setTimeout(ok, 2000) && navigator.locks.request('tampinha-' + (modo() || 'loja'), { steal: true }, () => { ok(); return new Promise(() => {}); }).catch(() => { bloquear(); mudar({ outraAba: true }); }));
   mudar({ rota: location.hash.startsWith('#conectar') ? 'inicio' : location.hash.slice(1) || 'inicio' });
   render(html`<${App}/><${Vigia}/>`, document.getElementById('app'));
   try { if (modo() === 'demo') await (await import('./demo.js')).preparar(); await iniciar(); await conectarPorLink(); } catch (e) { console.error(e); mudar({ erroGeral: e.message || String(e) }); }
