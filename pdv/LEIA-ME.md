@@ -1,41 +1,33 @@
 # Tampinha: o caixa da loja no PC e no celular
 
-## 1. Instalar
+Tudo fica guardado no PC da loja. Não precisa de internet, de conta nem de mensalidade.
 
-**No PC (Windows 10 ou 11):**
-1. Abra o arquivo **Tampinha-1.0.0-instalador.exe**.
+## 1. No PC da loja (Windows 10 ou 11)
+
+1. Abra o arquivo **Tampinha-1.1.0-instalador.exe**.
 2. O Windows deve mostrar um aviso azul, porque o programa não tem o selo pago da Microsoft. Clique em **Mais informações** e em **Executar assim mesmo**.
-3. O Tampinha abre sozinho no fim e fica com um ícone na área de trabalho.
+3. Depois ele pergunta se o Tampinha pode fazer alterações. Clique em **Sim**: é o que deixa os celulares falarem com o PC.
+4. O Tampinha abre sozinho. Preencha o nome da loja, o seu nome e um PIN de 6 números.
+5. Aparece um **código de emergência**. Tire uma foto: ele troca o PIN do Admin se você esquecer.
 
-**No celular Android (8 ou mais novo):**
-1. Mande o arquivo **Tampinha-1.0.0.apk** para o celular (WhatsApp, Google Drive ou cabo) e toque nele.
-2. O Android pede para permitir a instalação por aquele aplicativo. Permita e toque em **Instalar**. Se o Play Protect avisar que não conhece o aplicativo, escolha **Instalar assim mesmo**.
+Depois, em **Ajustes**: em **Pessoas**, cadastre os vendedores, cada um com o próprio PIN. Em **Importar planilha**, traga produtos e clientes do Nex em CSV.
 
-Nos dois, o botão **Ver a demonstração** já funciona, sem mais nada.
+## 2. Em cada celular (Android 8 ou mais novo)
 
-## 2. Criar o banco de dados (uma vez, uns 5 minutos)
+1. Mande o arquivo **Tampinha-1.1.0.apk** para o celular (WhatsApp, Google Drive ou cabo) e toque nele. Permita a instalação. Se o Play Protect avisar que não conhece o aplicativo, escolha **Instalar assim mesmo**.
+2. Com o celular no Wi-Fi da loja, abra o Tampinha. Ele acha a loja sozinho.
+3. Digite o PIN do Admin uma vez. Dali em diante cada um entra com o próprio PIN.
 
-É ele que junta o PC e os celulares.
+**Outro PC:** instale igual. Ele também acha a loja sozinho. **iPhone** não aceita APK.
 
-1. Crie uma conta grátis em **supabase.com** e um projeto novo. Escolha a região **São Paulo**. Guarde a senha do banco.
-2. No menu, abra **SQL Editor**, cole o conteúdo inteiro do arquivo **instalar.sql** e clique em **Run**. Se aparecer um aviso de que o arquivo apaga ou altera coisas, confirme: ele só mexe no que é do Tampinha.
-3. No resultado aparece **CÓDIGO DE INSTALAÇÃO**. Anote. Quem tem esse código vira o Admin, então não passe para ninguém.
-4. Clique em **Connect**, no alto da página, e copie a **Project URL** e a **Publishable key**. A chave que começa com `sb_secret_` ou se chama `service_role` nunca deve ser usada aqui.
+## O que precisa saber
 
-## 3. Abrir a loja
-
-1. No PC, abra o Tampinha e clique em **Usar na minha loja**.
-2. Cole a Project URL e a Publishable key. Depois preencha o código, o nome da loja, o seu nome e um PIN de 6 números.
-3. Em **Ajustes, Pessoas**, cadastre os vendedores. Cada um com o próprio PIN.
-4. Em **Ajustes, Importar planilha**, traga os produtos e clientes do Nex em CSV.
-
-**Conectar um celular:** no PC, abra **Ajustes, Aparelhos, Conectar aparelho**. No celular, abra o Tampinha, toque em **Conectar à loja** e leia o quadrado com a câmera.
-
-**Conectar outro PC:** clique em **Copiar link**, mande para o outro PC e cole em **Conectar à loja**.
-
-O quadrado e o link valem 15 minutos e uma vez só.
-
-**iPhone:** não aceita APK. Só pelo navegador, veja "Usar pelo navegador" no fim.
+- **O PC da loja precisa ficar ligado** para os aparelhos trocarem dados. Fechar a janela não desliga: ele continua no cantinho, ao lado do relógio, e abre junto com o Windows.
+- **PC desligado ou celular fora do Wi-Fi:** o celular continua vendendo, abrindo e fechando caixa, cadastrando cliente e recebendo fiado. Quando volta, manda tudo sozinho. Produtos, estoque, contas, relatórios e cancelamentos esperam a conexão.
+- Para entrar sem conexão, a pessoa precisa ter entrado pelo menos uma vez com conexão naquele aparelho.
+- **Faltou luz:** o que já foi concluído está gravado. Ao abrir, a venda em andamento volta.
+- Não desinstale nem limpe os dados do Tampinha com registros esperando envio: eles ainda só existem naquele aparelho.
+- Se os clientes usam o seu Wi-Fi, ligue a rede de visitantes do roteador para eles e deixe a loja na principal.
 
 ## Dia a dia
 
@@ -46,34 +38,22 @@ O quadrado e o link valem 15 minutos e uma vez só.
 | F4 | Observação | F9 | Entrega |
 
 - Leitor de código de barras: ligue no USB e passe o produto na tela Vender. `3*` antes do código lança 3 unidades.
-- **Sem internet** dá para entrar, abrir e fechar caixa, vender, guardar pedido, cadastrar cliente e receber fiado. O número ao lado da nuvem mostra o que falta enviar. Produtos, estoque, contas, relatórios e cancelamentos precisam de internet.
-- A pessoa precisa ter entrado pelo menos uma vez com internet naquele aparelho para conseguir entrar sem ela.
-- Não desinstale nem limpe os dados do Tampinha com registros esperando envio: eles ainda só existem naquele aparelho.
 - Relatórios em Excel e PDF vão para a pasta **Downloads**.
 
-## Limites do plano grátis
+## Cópia de segurança (automática)
 
-- **Supabase:** banco de até 500 MB. No teste, 30 mil vendas ocuparam uns 60 MB, mais até 120 MB de cópias. O espaço usado aparece em Ajustes, Cópia de segurança.
-- **Supabase pausa o projeto depois de 7 dias sem uso** (férias, por exemplo). Nada se perde: entre no painel e clique em **Restore**. O plano pago não pausa.
-- O plano grátis do Supabase não inclui backup próprio. Por isso o Tampinha faz o dele, todo dia às 4h.
+- No PC: várias vezes ao dia, na pasta **Documentos, Tampinha - cópias**. Se o OneDrive estiver ligado nessa pasta, ela também vai para a nuvem.
+- No celular: quando o Admin entra, fica uma cópia na pasta **Downloads** (as 3 mais novas).
+- As cópias só abrem com o PIN do Admin.
 
-## Cópia de segurança
+**O PC quebrou:** instale o Tampinha em outro, clique em **Trazer a loja de uma cópia de segurança**, escolha o arquivo mais novo e digite o PIN. Volta tudo, e os celulares se conectam sozinhos. O que foi vendido depois da última cópia pode faltar, por isso vale entrar todo dia no celular como Admin.
 
-- Automática todo dia às 4h, dentro do banco: últimos 7 dias e o dia 1º de cada mês.
-- Em **Ajustes, Cópia de segurança**, ligue **Baixar sozinho uma vez por dia** no PC da loja. Essa cópia fica fora do Supabase e salva a loja se a conta tiver problema.
+## Se algo der errado
 
-## Se algo der errado (SQL Editor do Supabase)
-
-- **Esqueci o PIN do Admin ou perdi os aparelhos:** rode `select pdv.recuperar_acesso();`. Aparecem um PIN provisório e um código para conectar um aparelho.
-- **Voltar uma cópia num banco novo:** rode o `instalar.sql` no projeto novo e depois `select pdv.restaurar($copia$COLE AQUI O CONTEÚDO DA CÓPIA$copia$::jsonb);` e em seguida `select pdv.recuperar_acesso();`.
-- **Atualizar o sistema:** rode o `instalar.sql` novo (não apaga nada) e instale o APK e o .exe novos por cima dos antigos. Os dados continuam. O APK novo precisa ser assinado com a mesma chave: guarde a pasta **chave-do-apk** e não passe para ninguém. Sem ela, o celular recusa a atualização e é preciso desinstalar antes.
+- **O celular não acha o PC:** confira se os dois estão no mesmo Wi-Fi e se o Tampinha está aberto no PC. No PC, em **Ajustes, Aparelhos**, veja se aparece **Liberar agora**. Se ainda não achar, clique em **Conectar aparelho** e leia o quadrado com a câmera.
+- **Esqueci o PIN do Admin:** na tela do PIN, toque em **Esqueci o PIN** e use o código de emergência. Outro Admin também pode trocar em Ajustes, Pessoas.
+- **Atualizar:** instale o arquivo novo por cima, no PC e nos celulares. Os dados continuam. O APK novo precisa ser assinado com a mesma chave: guarde o **chave-do-apk.zip** e não passe para ninguém.
 
 ## Ainda não tem
 
 Nota fiscal e catálogo online. O Pix é registrado à mão: confira no banco antes de concluir.
-
-## Usar pelo navegador (iPhone, opcional)
-
-1. Crie uma conta grátis em **cloudflare.com**. Em **Workers & Pages**, crie um projeto de **Pages** com **envio de arquivos** (Direct Upload) e arraste o **tampinha.zip**.
-2. No iPhone, abra o endereço no Safari, toque em Compartilhar e em **Adicionar à Tela de Início**.
-3. Abra pelo ícone, toque em **Conectar à loja** e leia o quadrado do PC ou cole o link.
