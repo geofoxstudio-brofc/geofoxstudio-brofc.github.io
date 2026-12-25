@@ -1,11 +1,11 @@
 // Recibo para imprimir (58 ou 80 mm) ou mandar por mensagem, e impressão de relatórios em PDF.
-import { html, render, E, brl, qtd, dia, hora, FORMAS, cfg, aviso } from './base.js';
+import { html, render, E, brl, qtd, dia, hora, FORMAS, cfg, aviso, nativo } from './base.js';
 
-export function imprimir(conteudo, pagina) {
+export function imprimir(conteudo, pagina, pdf) {
   const alvo = document.getElementById('impressao');
   document.getElementById('papel').textContent = `@page{${pagina}}`;
   render(null, alvo); render(conteudo, alvo);
-  setTimeout(() => window.print(), 60);
+  setTimeout(() => (pdf && nativo?.pdf ? nativo.pdf(pdf) : nativo?.imprimir ? nativo.imprimir() : window.print()), 60);
 }
 const Recibo = ({ v }) => html`<div class="recibo" style=${{ width: cfg('papel', '80') === '58' ? '48mm' : '72mm' }}>
   <h1>${E.loja.nome}</h1>${cfg('endereco') && html`<p>${cfg('endereco')}</p>`}${cfg('telefone') && html`<p>${cfg('telefone')}</p>`}
@@ -22,7 +22,10 @@ export function textoRecibo(v) {
     v.desconto > 0 && `Desconto: -${brl(v.desconto)}`, v.taxa_entrega > 0 && `Entrega: ${brl(v.taxa_entrega)}`, `*Total: ${brl(v.total)}*`, v.pagamentos.map(p => `${FORMAS[p.forma]}: ${brl(p.valor)}`).join('\n'), v.troco > 0 && `Troco: ${brl(v.troco)}`, '', cfg('rodape', '')].filter(x => x !== false).join('\n');
 }
 export async function mandar(texto, telefone) {
+  if (nativo?.compartilhar) return nativo.compartilhar(texto);
   if (navigator.share && E.toque) { try { return await navigator.share({ text: texto }); } catch (e) { if (e.name === 'AbortError') return; } }
   const t = (telefone || '').replace(/\D/g, '');
-  if (!window.open(`https://wa.me/${t.length >= 10 ? (t.startsWith('55') && t.length > 11 ? t : '55' + t) : ''}?text=${encodeURIComponent(texto)}`, '_blank')) aviso('O navegador bloqueou a janela do WhatsApp.', 'erro');
+  const url = `https://wa.me/${t.length >= 10 ? (t.startsWith('55') && t.length > 11 ? t : '55' + t) : ''}?text=${encodeURIComponent(texto)}`;
+  if (nativo?.abrir) return nativo.abrir(url);
+  if (!window.open(url, '_blank')) aviso('O navegador bloqueou a janela do WhatsApp.', 'erro');
 }

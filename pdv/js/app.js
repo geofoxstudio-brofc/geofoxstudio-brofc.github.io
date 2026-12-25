@@ -1,5 +1,5 @@
 // Moldura do aplicativo: menus, estado da sincronização e troca de telas.
-import { html, render, useState, useE, E, mudar, ir, admin, plural, aviso, quando, iso, baixar, useErrorBoundary, tentar } from './base.js';
+import { html, render, useState, useE, E, mudar, ir, admin, plural, aviso, quando, iso, baixar, nativo, useErrorBoundary, tentar } from './base.js';
 import { Icone, Tampinha, Pessoa, Perguntas, Avisos, Modal, Vazio, Botao } from './ui.js';
 import { iniciar, bloquear, sincronizar } from './sessao.js';
 import { kv, modo } from './banco.js';
@@ -68,7 +68,15 @@ async function comecar() {
 }
 comecar();
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+/** Botão Voltar do Android: fecha a janela aberta, depois volta ao Início. */
+window.tampinhaVoltar = () => {
+  const d = [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (d) { d.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
+  if (E.fase === 'aberto' && E.rota !== 'inicio') { ir('inicio'); return true; }
+  return false;
+};
+
+if (!nativo && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').then(r => {
     setInterval(() => r.update().catch(() => {}), 3600000);
     // Versão nova: entra sozinha só na tela de PIN, nunca no meio de uma venda.

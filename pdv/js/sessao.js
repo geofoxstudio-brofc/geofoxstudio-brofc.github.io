@@ -29,9 +29,9 @@ async function destrancar(usuario, pin) {
 // ---------- início
 export async function iniciar() {
   definirServidor((await kv('servidor')) || window.PDV);
-  const [aparelho, perfis, fila, seq, caixaId] = await Promise.all([kv('aparelho'), kv('perfis'), todos('fila'), kv('seq'), kv('caixa')]);
+  const [aparelho, perfis, fila, seq, caixaId, enviados] = await Promise.all([kv('aparelho'), kv('perfis'), todos('fila'), kv('seq'), kv('caixa'), kv('enviados')]);
   const fotos = new Map();
-  mudar({ aparelho, fila, seq: seq || 0, caixaId, fotos, loja: perfis?.loja, usuarios: perfis?.usuarios || [] });
+  mudar({ aparelho, fila, enviados: enviados || [], seq: seq || 0, caixaId, fotos, loja: perfis?.loja, usuarios: perfis?.usuarios || [] });
   await lerFotos();
   if (!aparelho) return mudar({ fase: modo() === 'demo' || servidor().url ? await situacao() : 'boasvindas' });
   mudar({ fase: 'perfis' });
@@ -141,6 +141,8 @@ export async function buscarFotos(ids) {
 }
 
 // ---------- efeito do que ainda não foi enviado (estoque, fiado, caixa)
+/** O que o servidor já aceitou, mas ainda não voltou nos números oficiais, continua contando na tela. */
+const efeitos = () => [...E.enviados, ...E.fila];
 /** Quanto a venda tira de cada produto que guarda estoque. */
 export function consumo(itens) {
   const m = new Map();
@@ -153,7 +155,7 @@ export function consumo(itens) {
 }
 function recalcular() {
   const est = new Map(), cli = new Map(), novos = new Map();
-  for (const f of E.fila) {
+  for (const f of efeitos()) {
     const { tipo, dados: d } = f.op;
     if (tipo === 'venda') {
       consumo(d.itens).forEach((q, id) => est.set(id, (est.get(id) || 0) - q));
@@ -177,7 +179,7 @@ export const listaClientes = () => {
 };
 export function listaPedidos() {
   const m = new Map(E.pedidos.map(p => [p.id, p]));
-  for (const { op: { tipo, dados: d, quando, usuario } } of E.fila) {
+  for (const { op: { tipo, dados: d, quando, usuario } } of efeitos()) {
     if (tipo === 'pedido_salvar') m.set(d.id, { ...d, quando, usuario_id: usuario });
     else if (tipo === 'pedido_descartar' || tipo === 'venda') m.delete(d.id);
   }
@@ -188,7 +190,7 @@ export const cliente = id => (id ? listaClientes().find(c => c.id === id) : null
 /** Caixa em uso neste aparelho, somando o que ainda está na fila. */
 export function caixaAtual() {
   if (!E.caixaId) return null;
-  const naFila = E.fila.map(f => f.op).filter(o => o.dados.caixa_id === E.caixaId || o.dados.id === E.caixaId);
+  const naFila = efeitos().map(f => f.op).filter(o => o.dados.caixa_id === E.caixaId || o.dados.id === E.caixaId);
   const abre = naFila.find(o => o.tipo === 'caixa_abrir');
   const c = E.caixas.find(x => x.id === E.caixaId) || (abre && {
     id: E.caixaId, numero: null, aparelho: E.aparelho.nome, aparelho_id: E.aparelho.id, aberto_por: abre.usuario, aberto_em: abre.quando, saldo_inicial: abre.dados.saldo_inicial,
@@ -256,14 +258,16 @@ function enviarFila() {
       }
     } finally {
       if (aceitos.length) {
-        await transacao(['fila', 'vendas'], (fila, vendas) => aceitos.forEach(f => {
-          fila.delete(f.n);
-          if (f.op.tipo === 'venda') { const q = vendas.get(f.op.dados.id); q.onsuccess = () => q.result && vendas.put({ ...q.result, enviada: true }); }
-        }));
-        const ids = new Set(aceitos.map(f => f.n));
+        const ids = new Set(aceitos.map(f => f.n)), enviados = [...E.enviados, ...aceitos.map(({ n, op }) => ({ n, op }))];
+        await transacao(['fila', 'vendas', 'kv'], (fila, vendas, k) => {
+          k.put(enviados, 'enviados');
+          aceitos.forEach(f => {
+            fila.delete(f.n);
+            if (f.op.tipo === 'venda') { const q = vendas.get(f.op.dados.id); q.onsuccess = () => q.result && vendas.put({ ...q.result, enviada: true }); }
+          });
+        });
+        E.enviados = enviados;
         E.fila = E.fila.filter(f => !ids.has(f.n));
-        // Mantém o efeito na tela até a sincronização trazer os números oficiais.
-        if (!E.sessao) recalcular();
       }
       mudar({});
     }
@@ -289,24 +293,26 @@ export function sincronizar() {
 async function umaVez() {
   if (E.fila.length) await enviarFila();
   if (!E.sessao) return;
-  const quem = E.eu.id, versao = (await kv('versao')) || 0;
+  const quem = E.eu.id, versao = (await kv('versao')) || 0, incluidos = new Set(E.enviados.map(f => f.n));
   const r = await rpc('pdv_sincronizar', { p_token: E.sessao.token, p_desde: versao }, 30000);
   if (E.eu?.id !== quem) return;
+  const enviados = E.enviados.filter(f => !incluidos.has(f.n));
   await transacao(['kv', 'produtos', 'clientes', 'categorias'], (k, p, c, g) => {
+    k.put(enviados, 'enviados');
     if (r.desde === 0) { p.clear(); c.clear(); g.clear(); }
     r.produtos.forEach(x => p.put(x)); r.clientes.forEach(x => c.put(x)); r.categorias.forEach(x => g.put(x));
     k.put(r.versao, 'versao'); k.put({ caixas: r.caixas, pedidos: r.pedidos }, 'extra');
     k.put({ loja: r.loja, usuarios: r.usuarios.filter(u => u.ativo) }, 'perfis');
   });
+  const novas = r.categorias.length || r.desde === 0 ? ordenar(await todos('categorias')) : E.categorias;
+  // Daqui até o recalcular é tudo de uma vez: a tela nunca mostra um número pela metade.
+  E.enviados = E.enviados.filter(f => !incluidos.has(f.n));
   if (r.desde === 0) { E.produtos.clear(); E.clientes.clear(); }
   r.produtos.forEach(x => E.produtos.set(x.id, x)); r.clientes.forEach(x => E.clientes.set(x.id, x));
-  const categorias = r.categorias.length || r.desde === 0 ? ordenar(await todos('categorias')) : E.categorias;
-  if (E.caixaId && !r.caixas.some(c => c.id === E.caixaId) && !E.fila.some(f => f.op.dados.id === E.caixaId)) {
-    await usarCaixa(null);
-    aviso('O caixa que este aparelho usava foi fechado.', 'alerta');
-  }
-  mudar({ loja: r.loja, usuarios: r.usuarios, eu: r.eu, categorias, caixas: r.caixas, pedidos: r.pedidos, contas: r.contas, pulso: E.pulso + 1 });
+  const fechado = E.caixaId && !r.caixas.some(c => c.id === E.caixaId) && !efeitos().some(f => f.op.dados.id === E.caixaId);
+  mudar({ loja: r.loja, usuarios: r.usuarios, eu: r.eu, categorias: novas, caixas: r.caixas, pedidos: r.pedidos, contas: r.contas, pulso: E.pulso + 1 });
   recalcular();
+  if (fechado) { await usarCaixa(null); aviso('O caixa que este aparelho usava foi fechado.', 'alerta'); }
   ouvir(r.loja.canal, () => { clearTimeout(ouvir.t); ouvir.t = setTimeout(sincronizar, 250); });
   if (admin()) rpc('pdv_custos', { p_token: E.sessao.token }).then(custos => mudar({ custos })).catch(() => {});
   buscarFotos([...r.produtos, ...r.usuarios].map(x => x.foto_id)).catch(() => {});

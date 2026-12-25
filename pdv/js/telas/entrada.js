@@ -1,6 +1,6 @@
 // Tudo que vem antes de abrir o sistema: conectar o aparelho, escolher a pessoa e digitar o PIN.
 import { html, useState, useEffect, E, mudar, aviso, tentar, plural } from '../base.js';
-import { Icone, Tampinha, Pessoa, Pin, Campo, Texto, Botao } from '../ui.js';
+import { Icone, Tampinha, Pessoa, Pin, Campo, Texto, Botao, Leitor } from '../ui.js';
 import { entrar, registrarAparelho, situacao, desconectar } from '../sessao.js';
 import { rpc, definirServidor, servidor } from '../nuvem.js';
 import { modo, guardar } from '../banco.js';
@@ -11,12 +11,12 @@ const Marca = ({ t = 72 }) => html`<div class="marca"><${Tampinha} texto="T" t=$
 const Cena = ({ children, classe = '' }) => html`<main class=${'entrada ' + classe}>${children}</main>`;
 
 export function BoasVindas() {
-  const [passo, setPasso] = useState(null), [d, setD] = useState({ url: '', chave: '', codigo: '', loja: '', nome: '', pin: '', pin2: '', aparelho: nomeAparelho() }), [indo, setIndo] = useState(false), m = (k, v) => setD(x => ({ ...x, [k]: v }));
+  const [passo, setPasso] = useState(null), [lendo, setLendo] = useState(false), [d, setD] = useState({ link: '', url: '', chave: '', codigo: '', loja: '', nome: '', pin: '', pin2: '', aparelho: nomeAparelho() }), [indo, setIndo] = useState(false), m = (k, v) => setD(x => ({ ...x, [k]: v }));
   const p = passo || { instalar: 'instalar', conectar: 'conectar' }[E.fase] || 'inicio';
   const fazer = f => async e => { e.preventDefault(); setIndo(true); await tentar(f); setIndo(false); };
   const servidorOk = async () => {
     // No iPhone o app instalado não herda a conexão do Safari: aceita colar o link do Admin aqui.
-    const i = d.url.indexOf('#conectar='); if (i >= 0) { history.replaceState(null, '', d.url.slice(i).trim()); await conectarPorLink(); return; }
+    if (d.url.includes('#conectar=')) return conectarCom(d.url);
     if (!/^https?:\/\/[^\s/]+/.test(d.url.trim())) throw new Error('O endereço começa com https:// e termina com supabase.co');
     definirServidor({ url: d.url, chave: d.chave }); const r = await rpc('pdv_situacao'); await guardar('servidor', servidor()); setPasso(r.instalada ? 'conectar' : 'instalar');
   };
@@ -27,11 +27,16 @@ export function BoasVindas() {
   const conectar = async () => registrarAparelho(await rpc('pdv_conectar', { p_codigo: d.codigo, p_aparelho: d.aparelho }));
   const c = (k, r, x = {}) => html`<${Campo} rotulo=${r} dica=${x.dica}><${Texto} v=${d[k]} mudar=${v => m(k, v)} ...${{ ...x, dica: undefined }}/><//>`, pin = { type: 'password', inputmode: 'numeric', maxlength: 6 };
   return html`<${Cena} classe="boas"><${Marca}/>${{
-    inicio: html`<div class="cartao"><h1>O caixa da sua loja, no PC e no celular</h1><p>Experimente com dados de exemplo ou comece a usar de verdade.</p><${Botao} tipo="principal grande largo" onClick=${() => trocarModo('demo')}>Ver a demonstração<//><${Botao} tipo="grande largo" onClick=${() => setPasso('servidor')}>Usar na minha loja<//></div>`,
+    inicio: html`<div class="cartao"><h1>O caixa da sua loja, no PC e no celular</h1><p>Experimente com dados de exemplo ou comece a usar de verdade.</p><${Botao} tipo="principal grande largo" onClick=${() => trocarModo('demo')}>Ver a demonstração<//><${Botao} tipo="grande largo" onClick=${() => setPasso('servidor')}>Usar na minha loja<//><${Botao} tipo="grande largo" onClick=${() => setPasso('ligar')}>Conectar à loja<//><p class="nota centro">Conectar à loja é para o segundo aparelho em diante.</p></div>`,
+    ligar: html`<form class="cartao" onSubmit=${fazer(async () => conectarCom(d.link))}><h1>Conectar à loja</h1><p>No aparelho que já funciona, o Admin abre Ajustes, Aparelhos, Conectar aparelho.</p><${Botao} tipo="principal grande largo" n="camera" onClick=${() => setLendo(true)}>Ler o quadrado com a câmera<//>${c('link', 'Ou cole aqui o link copiado')}<button class="botao grande largo" disabled=${indo}>${indo ? 'Conectando…' : 'Conectar'}</button><button type="button" class="link" onClick=${() => setPasso('inicio')}>Voltar</button>${lendo && html`<${Leitor} qr aoFechar=${() => setLendo(false)} aoLer=${t => { setLendo(false); tentar(() => conectarCom(t)); }}/>`}</form>`,
     servidor: html`<form class="cartao" onSubmit=${fazer(servidorOk)}><h1>Ligar ao banco de dados</h1><p>Estes dois dados estão no Supabase, no botão Connect do projeto. Se a loja já existe, cole no primeiro campo o link do Admin.</p>${c('url', 'Endereço do projeto (Project URL)', { placeholder: 'https://abc123.supabase.co', inputmode: 'url' })}${c('chave', 'Chave pública (publishable ou anon)')}<button class="botao principal grande largo" disabled=${indo}>${indo ? 'Conferindo…' : 'Continuar'}</button><button type="button" class="link" onClick=${() => setPasso('inicio')}>Voltar</button></form>`,
     instalar: html`<form class="cartao" onSubmit=${fazer(instalar)}><h1>Criar a loja</h1>${c('codigo', 'Código de instalação', { dica: 'Apareceu no Supabase depois de rodar o arquivo SQL.', autocapitalize: 'characters' })}${c('loja', 'Nome da loja')}${c('nome', 'Seu nome (Admin)')}<div class="dupla">${c('pin', 'PIN de 6 números', pin)}${c('pin2', 'Repita o PIN', pin)}</div>${c('aparelho', 'Nome deste aparelho', { dica: 'Ex.: PC do balcão' })}<button class="botao principal grande largo" disabled=${indo}>${indo ? 'Criando…' : 'Criar loja'}</button></form>`,
     conectar: html`<form class="cartao" onSubmit=${fazer(conectar)}><h1>Conectar este aparelho</h1><p>Peça ao Admin: Ajustes, Aparelhos, Conectar aparelho.</p>${c('codigo', 'Código de 8 letras e números', { autocapitalize: 'characters' })}${c('aparelho', 'Nome deste aparelho')}<button class="botao principal grande largo" disabled=${indo}>${indo ? 'Conectando…' : 'Conectar'}</button></form>`,
   }[p]}<//>`;
+}
+async function conectarCom(texto) {
+  const i = (texto || '').indexOf('#conectar='); if (i < 0) throw new Error('Este não é o quadrado de conexão do Tampinha.');
+  history.replaceState(null, '', texto.slice(i).trim()); await conectarPorLink();
 }
 /** Link do QR code: #conectar=... */
 export async function conectarPorLink() {

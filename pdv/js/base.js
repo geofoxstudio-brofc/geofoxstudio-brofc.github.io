@@ -9,7 +9,7 @@ export const E = {
   pc: matchMedia('(min-width: 900px)').matches, toque: matchMedia('(pointer: coarse)').matches,
   loja: null, aparelho: null, usuarios: [], eu: null, sessao: null,
   produtos: new Map(), clientes: new Map(), categorias: [], caixas: [], pedidos: [], contas: null, custos: {}, fotos: new Map(),
-  fila: [], caixaId: null, seq: 0, carrinho: null, avisos: [], dialogos: [],
+  fila: [], enviados: [], caixaId: null, seq: 0, carrinho: null, avisos: [], dialogos: [],
 };
 let marcado = false;
 export function mudar(p) {
@@ -81,12 +81,27 @@ export async function tentar(f, ok) {
 }
 export const ir = rota => { if (location.hash !== '#' + rota) location.hash = rota; else mudar({ rota }); };
 
-export function baixar(nome, conteudo, tipo = 'application/octet-stream') {
+/** Só existe dentro do APK (Android) e do .exe (PC): salvar, imprimir e compartilhar pelo sistema. */
+export const nativo = window.TampinhaApp;
+export async function baixar(nome, conteudo, tipo = 'application/octet-stream') {
+  const b = conteudo instanceof Blob ? conteudo : new Blob([conteudo], { type: tipo });
+  if (nativo?.salvarParte) { // no Android vai em pedaços pequenos, para caber na memória
+    const u = new Uint8Array(await b.arrayBuffer()), P = 393216;
+    nativo.salvarInicio();
+    for (let i = 0; i < u.length; i += P) { let t = ''; for (let j = i; j < Math.min(u.length, i + P); j += 8192) t += String.fromCharCode(...u.subarray(j, Math.min(u.length, i + P, j + 8192))); nativo.salvarParte(btoa(t)); }
+    return nativo.salvarFim(nome.replace(/[\\/:*?"<>|]/g, '-'), b.type || tipo) ? aviso('Salvo na pasta Downloads: ' + nome) : aviso('Não consegui salvar o arquivo.', 'erro');
+  }
+  if (nativo?.salvar) { const n = await nativo.salvar(nome, new Uint8Array(await b.arrayBuffer())); return n ? aviso('Salvo na pasta Downloads: ' + n) : aviso('Não consegui salvar o arquivo.', 'erro'); }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(conteudo instanceof Blob ? conteudo : new Blob([conteudo], { type: tipo }));
+  a.href = URL.createObjectURL(b);
   a.download = nome;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+export async function copiar(t, ok) {
+  try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; (document.querySelector('dialog[open]') || document.body).append(a); a.select(); const foi = document.execCommand('copy'); a.remove(); if (!foi) return aviso('Não consegui copiar.', 'erro'); }
+  aviso(ok);
 }
 
 /** Reduz a foto no próprio aparelho antes de enviar (fica com uns 20 KB). */
@@ -100,3 +115,5 @@ export async function reduzirFoto(arquivo, lado = 360) {
   const w = c.toDataURL('image/webp', 0.8);
   return w.startsWith('data:image/webp') ? w : c.toDataURL('image/jpeg', 0.8);
 }
+// O .exe avisa quando o PDF do relatório ficou pronto.
+if (nativo?.pdf) addEventListener('message', e => { if (e.source === window && e.data?.tampinha === 'pdf') e.data.nome ? aviso('Salvo na pasta Downloads: ' + e.data.nome) : aviso('Não consegui criar o PDF.', 'erro'); });

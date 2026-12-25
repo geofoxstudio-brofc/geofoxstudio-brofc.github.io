@@ -1,5 +1,5 @@
 // Componentes visuais usados por todas as telas.
-import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, E, mudar, brl, r2, aviso, numero, CORES } from './base.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, E, mudar, brl, r2, aviso, numero, CORES, nativo } from './base.js';
 import icones from './icones.js';
 import { autorizar, consultar } from './sessao.js';
 
@@ -131,22 +131,23 @@ export function EscolherFoto({ foto, mudar: f, rotulo = 'Foto' }) {
 }
 
 /** Leitor de código pela câmera. "varios" continua lendo até fechar. */
-export function Leitor({ aoLer, aoFechar, varios }) {
+export function Leitor({ aoLer, aoFechar, varios, qr }) {
   const video = useRef(), [erro, setErro] = useState(''), [ultimo, setUltimo] = useState('');
   useEffect(() => {
     let vivo = true, fluxo, antes = '', quando = 0;
     (async () => {
       try { fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
-      catch { return setErro('Não consegui abrir a câmera. Libere o acesso à câmera nas permissões do navegador.'); }
+      catch { return setErro(`Não consegui abrir a câmera. Libere o acesso à câmera nas permissões do ${nativo ? 'aplicativo' : 'navegador'}.`); }
       if (!vivo) return fluxo.getTracks().forEach(t => t.stop());
       video.current.srcObject = fluxo; await video.current.play().catch(() => {});
       let achar;
-      if ('BarcodeDetector' in window) { const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'] }); achar = async () => (await det.detect(video.current))[0]?.rawValue; }
+      const formats = qr ? ['qr_code'] : ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'], tem = 'BarcodeDetector' in window && !nativo ? await BarcodeDetector.getSupportedFormats().catch(() => []) : [];
+      if (formats.every(f => tem.includes(f))) { const det = new BarcodeDetector({ formats }); achar = async () => (await det.detect(video.current))[0]?.rawValue; }
       else {
         const z = await import('../vendor/leitor.js');
         z.prepareZXingModule({ overrides: { locateFile: () => new URL('../vendor/leitor.wasm', import.meta.url).href } });
         const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
-        achar = async () => { const v = video.current; if (!v?.videoWidth) return; c.width = v.videoWidth; c.height = v.videoHeight; x.drawImage(v, 0, 0); return (await z.readBarcodes(x.getImageData(0, 0, c.width, c.height), { formats: ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'ITF'], maxNumberOfSymbols: 1 }))[0]?.text; };
+        achar = async () => { const v = video.current; if (!v?.videoWidth) return; c.width = v.videoWidth; c.height = v.videoHeight; x.drawImage(v, 0, 0); return (await z.readBarcodes(x.getImageData(0, 0, c.width, c.height), { formats: qr ? ['QRCode'] : ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'ITF'], maxNumberOfSymbols: 1 }))[0]?.text; };
       }
       while (vivo) {
         const c = await achar().catch(() => null);
@@ -156,7 +157,7 @@ export function Leitor({ aoLer, aoFechar, varios }) {
     })();
     return () => { vivo = false; fluxo?.getTracks().forEach(t => t.stop()); };
   }, []);
-  return html`<${Modal} titulo="Ler código de barras" classe="leitor" aoFechar=${aoFechar}>${erro ? html`<${Vazio} icone="camera" titulo="Câmera indisponível" texto=${erro}/>` : html`<div class="visor"><video ref=${video} playsinline muted></video><i></i></div><p class="centro">${ultimo ? 'Último código: ' + ultimo : 'Aponte a câmera para o código.'}</p>`}<//>`;
+  return html`<${Modal} titulo=${qr ? 'Ler o quadrado do PC' : 'Ler código de barras'} classe="leitor" aoFechar=${aoFechar}>${erro ? html`<${Vazio} icone="camera" titulo="Câmera indisponível" texto=${erro}/>` : html`<div class="visor"><video ref=${video} playsinline muted></video><i></i></div><p class="centro">${qr ? 'Aponte para o quadrado em Ajustes, Aparelhos, Conectar aparelho.' : ultimo ? 'Último código: ' + ultimo : 'Aponte a câmera para o código.'}</p>`}<//>`;
 }
 let som;
 export function apito() { try { som ??= new AudioContext(); const o = som.createOscillator(), g = som.createGain(); o.frequency.value = 1400; g.gain.value = 0.06; o.connect(g).connect(som.destination); o.start(); o.stop(som.currentTime + 0.08); } catch {} }

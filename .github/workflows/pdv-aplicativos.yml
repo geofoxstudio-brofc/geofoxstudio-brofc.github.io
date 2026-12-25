@@ -1,0 +1,82 @@
+# Temporário: instala e usa o Tampinha num Windows e num Android de verdade. Só roda neste ramo; nada é publicado.
+name: Tampinha, teste dos aplicativos
+on:
+  push:
+    branches: [claude/happy-knuth-pe2j1i]
+    paths: ['.github/workflows/pdv-aplicativos.yml']
+permissions: { contents: read }
+env: { ELECTRON: 45.8.2 }
+jobs:
+  montar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends aapt zipalign apksigner dalvik-exchange nsis libandroid-23-java openjdk-17-jdk-headless
+          mkdir -p ferr && cd ferr && npm init -y > /dev/null && npm i --silent resedit
+          curl -sSLO https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-win32-x64.zip
+          curl -sSL https://github.com/electron/electron/releases/download/v$ELECTRON/SHASUMS256.txt | grep " \*electron-v$ELECTRON-win32-x64.zip" | sha256sum -c
+          keytool -genkeypair -keystore teste.jks -storetype PKCS12 -storepass teste123 -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=Teste
+      - env: { SENHA: teste123 }
+        run: |
+          export SAIDA=$PWD/saida CHAVE=$PWD/ferr/teste.jks ANDROID_JAR=/usr/lib/android-sdk/platforms/android-23/android.jar ELECTRON_WIN=$PWD/ferr/electron-v$ELECTRON-win32-x64.zip RESEDIT=$PWD/ferr/node_modules
+          TRABALHO=$PWD/t1 bash pdv/apps/montar.sh apk; TRABALHO=$PWD/t2 bash pdv/apps/montar.sh exe; ls -la saida
+      - uses: actions/upload-artifact@v4
+        with: { name: instaladores, path: saida/, retention-days: 1, compression-level: 0 }
+  windows:
+    needs: montar
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: instaladores, path: saida }
+      - shell: pwsh
+        run: |
+          $i = (Get-ChildItem saida\*.exe).FullName
+          Start-Process -Wait $i -ArgumentList '/S'
+          $p = "$env:LOCALAPPDATA\Programs\Tampinha\Tampinha.exe"
+          (Get-Item $p).VersionInfo | Format-List ProductName, FileDescription, FileVersion
+          Test-Path "$([Environment]::GetFolderPath('Desktop'))\Tampinha.lnk"
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\Downloads" | Out-Null
+          node pdv/testes/instalado.mjs pc $p "$env:USERPROFILE\Downloads"
+          $r = $LASTEXITCODE
+          # instalar de novo com o programa aberto (atualização) e depois desinstalar: os dados da loja ficam
+          Start-Process $p; Start-Sleep 5
+          Start-Process -Wait $i -ArgumentList '/S'; "atualiza por cima: $(Test-Path $p)"
+          Start-Process -Wait "$env:LOCALAPPDATA\Programs\Tampinha\Desinstalar.exe" -ArgumentList '/S'; Start-Sleep 8
+          "desinstalou: $(-not (Test-Path $p))   dados guardados: $(Test-Path "$env:APPDATA\Tampinha\IndexedDB")"
+          exit $r
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: fotos-windows, path: fotos/, retention-days: 1 }
+  android:
+    needs: montar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { api: [35, 36] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: instaladores, path: saida }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
+          script: adb install saida/Tampinha-1.0.0.apk && node pdv/testes/instalado.mjs android
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: fotos-android-${{ matrix.api }}, path: fotos/, retention-days: 1 }
