@@ -1,12 +1,15 @@
-// Janela do Tampinha no Windows. Os arquivos do aplicativo estão na pasta "app", ao lado deste arquivo.
+// Janela do Sistema-Disk no Windows. Os arquivos do aplicativo estão na pasta "app", ao lado deste arquivo.
 const { app, BrowserWindow, protocol, session, shell, ipcMain, screen, Tray, Menu, powerSaveBlocker } = require('electron');
 const path = require('node:path'), fs = require('node:fs/promises'), { existsSync, readFileSync, writeFileSync } = require('node:fs'), { execFile, spawn } = require('node:child_process');
 const { Loja } = require('./servidor.js'), { procurar, Cliente } = require('./rede.js');
 
 const RAIZ = path.join(__dirname, 'app'), CASA = 'app://tampinha';
 const TIPOS = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', wasm: 'application/wasm', woff2: 'font/woff2', webmanifest: 'application/manifest+json', sql: 'text/plain; charset=utf-8' };
-app.setName('Tampinha');
+app.setName('Sistema-Disk');
+// Até a versão 1.1 o programa se chamava Tampinha. Quem já usava continua com a loja na mesma pasta: mudar o banco de lugar seria um risco à toa.
+const ANTES = path.join(app.getPath('appData'), 'Tampinha');
 if (process.env.TAMPINHA_DADOS) app.setPath('userData', process.env.TAMPINHA_DADOS); // usado nos testes
+else if (existsSync(ANTES) && !existsSync(path.join(app.getPath('userData'), 'rede.json'))) app.setPath('userData', ANTES);
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 
 let janela, bandeja, saindo = false;
@@ -31,7 +34,7 @@ const recado = m => fs.appendFile(path.join(app.getPath('userData'), 'loja.log')
 function ligarLoja() {
   return (pronta ||= (async () => {
     falha = null;
-    const pasta = process.env.TAMPINHA_COPIAS || path.join(app.getPath('documents'), 'Tampinha - cópias');
+    const docs = app.getPath('documents'), pasta = process.env.TAMPINHA_COPIAS || path.join(docs, existsSync(path.join(docs, 'Tampinha - cópias')) ? 'Tampinha - cópias' : 'Sistema-Disk - cópias');
     loja = new Loja({ pasta: path.join(app.getPath('userData'), 'loja'), pg: PG, sql: path.join(RAIZ, 'sql', 'instalar.sql'), copias: pasta, diga: recado });
     try { await loja.ligar(); } catch (e) { recado(e.stack || e.message); falha = e.message; await loja.desligar().catch(() => {}); loja = null; pronta = null; throw e; }
     if (loja.instalada) assumir();
@@ -39,20 +42,20 @@ function ligarLoja() {
   })());
 }
 async function desligarLoja() { if (!pronta) return; const l = await pronta.catch(() => null); pronta = null; await l?.desligar(); loja = null; }
-/** A loja mora neste PC: fechar a janela não desliga os celulares, o PC não dorme e o Tampinha abre junto com o Windows. */
+/** A loja mora neste PC: fechar a janela não desliga os celulares, o PC não dorme e o Sistema-Disk abre junto com o Windows. */
 function assumir() {
   if (rede.papel !== 'servidor') lembrar({ papel: 'servidor' });
   if (acordado === undefined) acordado = powerSaveBlocker.start('prevent-app-suspension');
-  if (process.platform === 'win32' && app.isPackaged && !process.env.TAMPINHA_DADOS) app.setLoginItemSettings({ name: 'Tampinha', openAtLogin: true, args: ['--escondido'] });
+  if (process.platform === 'win32' && app.isPackaged && !process.env.TAMPINHA_DADOS) app.setLoginItemSettings({ name: 'Sistema-Disk', openAtLogin: true, args: ['--escondido'] });
   if (bandeja) return;
   try {
-    bandeja = new Tray(process.platform === 'win32' ? path.join(__dirname, 'icone.ico') : path.join(RAIZ, 'icones', 'icone-192.png')); bandeja.setToolTip('Tampinha: ligado para os celulares');
-    bandeja.setContextMenu(Menu.buildFromTemplate([{ label: 'Abrir o Tampinha', click: mostrar }, { type: 'separator' }, { label: 'Desligar (os celulares ficam sem o PC)', click: () => app.quit() }])); bandeja.on('click', mostrar);
+    bandeja = new Tray(process.platform === 'win32' ? path.join(__dirname, 'icone.ico') : path.join(RAIZ, 'icones', 'icone-192.png')); bandeja.setToolTip('Sistema-Disk: ligado para os celulares');
+    bandeja.setContextMenu(Menu.buildFromTemplate([{ label: 'Abrir o Sistema-Disk', click: mostrar }, { type: 'separator' }, { label: 'Desligar (os celulares ficam sem o PC)', click: () => app.quit() }])); bandeja.on('click', mostrar);
   } catch (e) { recado('bandeja: ' + e.message); }
 }
 const netsh = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'netsh.exe');
 const EU = new RegExp(process.execPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[^\x20-\x7e]/g, '.{1,2}'), 'i'); // o netsh escreve os acentos de outro jeito
-const liberado = () => new Promise(r => { if (process.platform !== 'win32') return r(true); execFile(netsh, ['advfirewall', 'firewall', 'show', 'rule', 'name=Tampinha', 'verbose'], { windowsHide: true, encoding: 'latin1' }, (e, t) => r(!e && EU.test(t))); });
+const liberado = () => new Promise(r => { if (process.platform !== 'win32') return r(true); execFile(netsh, ['advfirewall', 'firewall', 'show', 'rule', 'name=Sistema-Disk', 'verbose'], { windowsHide: true, encoding: 'latin1' }, (e, t) => r(!e && EU.test(t))); });
 const LOJA = {
   estado: async () => ({ papel: rede.papel || null, instalada: !!loja?.instalada, erro: falha, liberado: rede.papel === 'servidor' ? await liberado() : null, copia: loja && { pasta: loja.copias, ultima: loja.ultimaCopia, falha: loja.falhaCopia } }),
   procurar: async () => (await procurar()).filter(x => x.digital !== loja?.digital),
@@ -67,7 +70,7 @@ const LOJA = {
   endereco: async () => loja?.endereco() || (cliente.d && { ips: cliente.d.ips || [cliente.d.ip], porta: cliente.d.porta, digital: cliente.d.digital }),
   abrirCopias: async () => { if (loja) { await fs.mkdir(loja.copias, { recursive: true }); shell.openPath(loja.copias); } },
   /** Pede ao Windows (tela azul do "Sim") para deixar os celulares do Wi-Fi falarem com este PC. */
-  liberar: async () => { const regra = `advfirewall firewall add rule name="Tampinha" dir=in action=allow program="${process.execPath}" profile=any remoteip=localsubnet`; await new Promise(r => { const p = spawn('powershell.exe', ['-NoProfile', '-Command', `Start-Process -Verb RunAs -WindowStyle Hidden -Wait -FilePath '${netsh}' -ArgumentList '${regra.replace(/'/g, "''")}'`], { windowsHide: true, stdio: 'ignore' }); p.on('exit', r); p.on('error', r); }); return liberado(); },
+  liberar: async () => { const regra = `advfirewall firewall add rule name="Sistema-Disk" dir=in action=allow program="${process.execPath}" profile=any remoteip=localsubnet`; await new Promise(r => { const p = spawn('powershell.exe', ['-NoProfile', '-Command', `Start-Process -Verb RunAs -WindowStyle Hidden -Wait -FilePath '${netsh}' -ArgumentList '${regra.replace(/'/g, "''")}'`], { windowsHide: true, stdio: 'ignore' }); p.on('exit', r); p.on('error', r); }); return liberado(); },
 };
 
 /** Caminho em Downloads que ainda não existe: "nome (2).xlsx". */
@@ -80,7 +83,7 @@ function livre(nome) {
 const nossa = e => e.senderFrame?.url.startsWith(CASA + '/');
 
 async function abrir() {
-  app.setAppUserModelId('br.com.tampinha.pdv');
+  app.setAppUserModelId('SistemaDisk.PDV');
   protocol.handle('app', async r => {
     const u = new URL(r.url), p = path.normalize(path.join(RAIZ, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
     if (u.host !== 'tampinha' || !p.startsWith(RAIZ + path.sep)) return new Response('', { status: 403 });
@@ -107,13 +110,13 @@ async function abrir() {
 
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   janela = new BrowserWindow({
-    width: Math.min(1366, width), height: Math.min(800, height), minWidth: 360, minHeight: 480, show: false, backgroundColor: '#0F3B2E', title: 'Tampinha', icon: path.join(__dirname, 'icone.ico'),
+    width: Math.min(1366, width), height: Math.min(800, height), minWidth: 360, minHeight: 480, show: false, backgroundColor: '#0F3B2E', title: 'Sistema-Disk', icon: path.join(__dirname, 'icone.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   });
   janela.removeMenu();
   // Aberto junto com o Windows: fica só no cantinho, ao lado do relógio, até alguém clicar.
   if (!process.argv.includes('--escondido')) janela.once('ready-to-show', () => { janela.maximize(); janela.show(); });
-  janela.on('close', e => { if (saindo || rede.papel !== 'servidor' || !bandeja) return; e.preventDefault(); janela.hide(); if (!rede.avisado) { lembrar({ avisado: true }); bandeja.displayBalloon?.({ title: 'O Tampinha continua ligado', content: 'Os celulares seguem funcionando. Para abrir de novo, use o ícone da área de trabalho ou o do lado do relógio.' }); } });
+  janela.on('close', e => { if (saindo || rede.papel !== 'servidor' || !bandeja) return; e.preventDefault(); janela.hide(); if (!rede.avisado) { lembrar({ avisado: true }); bandeja.displayBalloon?.({ title: 'O Sistema-Disk continua ligado', content: 'Os celulares seguem funcionando. Para abrir de novo, use o ícone da área de trabalho ou o do lado do relógio.' }); } });
   const w = janela.webContents;
   w.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   w.on('will-navigate', (e, url) => { if (!url.startsWith(CASA + '/')) e.preventDefault(); });

@@ -20,16 +20,16 @@ if [ "$1" = apk ]; then
   javac -nowarn -Xlint:-options --release 8 -encoding UTF-8 -cp "$ANDROID_JAR:moldes" -d classes "$AQUI"/android/src/br/com/tampinha/pdv/*.java
   dalvik-exchange --dex --min-sdk-version=26 --output=classes.dex classes
   zip -qj base.apk classes.dex; zipalign -f 4 base.apk pronto.apk
-  apksigner sign --ks "$CHAVE" --ks-pass env:SENHA --v4-signing-enabled false --out "$SAIDA/Tampinha-$VERSAO.apk" pronto.apk
+  apksigner sign --ks "$CHAVE" --ks-pass env:SENHA --v4-signing-enabled false --out "$SAIDA/Sistema-Disk-$VERSAO.apk" pronto.apk
 else
   mkdir win; (cd win && unzip -q "$ELECTRON_WIN" -x 'locales/*' 'resources/default_app.asar' && unzip -q "$ELECTRON_WIN" locales/pt-BR.pak locales/en-US.pak)
-  mv win/electron.exe win/Tampinha.exe
+  mv win/electron.exe win/Sistema-Disk.exe
   mkdir -p win/resources/app; cp "$AQUI"/pc/{main.js,preload.js,rede.js,servidor.js,icone.ico} win/resources/app/; mv app win/resources/app/app
-  # O banco: só o que o Tampinha usa do Postgres, mais as duas peças da Microsoft que nem todo Windows tem.
+  # O banco: só o que o Sistema-Disk usa do Postgres, mais as duas peças da Microsoft que nem todo Windows tem.
   B=win/resources/app/pg; mkdir -p $B/{bin,lib,share} win/resources/app/node_modules; cp -r "$PG_NPM/postgres" win/resources/app/node_modules/
   cp "$PG_WIN"/bin/{postgres.exe,initdb.exe,pg_ctl.exe,icudt67.dll,icuin67.dll,icuuc67.dll,libcrypto-3-x64.dll,libssl-3-x64.dll,libiconv-2.dll,libintl-9.dll,liblz4.dll,libpq.dll,libxml2.dll,libxslt.dll,libzstd.dll,zlib1.dll} "$VC"/{vcruntime140.dll,vcruntime140_1.dll,msvcp140.dll} $B/bin/
   cp "$PG_WIN"/lib/{pgcrypto,plpgsql,dict_snowball}.dll $B/lib/; (cd "$PG_WIN/share" && ls | grep -vx 'locale\|extension\|doc' | xargs -I{} cp -r {} "$T/$B/share/"); mkdir $B/share/extension; cp "$PG_WIN"/share/extension/{plpgsql,pgcrypto}* $B/share/extension/
-  echo "{\"name\":\"tampinha\",\"productName\":\"Tampinha\",\"version\":\"$VERSAO\",\"main\":\"main.js\"}" > win/resources/app/package.json
-  NODE_PATH="$RESEDIT" node "$AQUI/pc/marca.cjs" win/Tampinha.exe "$AQUI/pc/icone.ico" "$VERSAO"
-  makensis -V2 -NOCD ${RAPIDO:+-DRAPIDO} -DVERSAO="$VERSAO" -DPASTA="$T/win" -DICONE="$AQUI/pc/icone.ico" -DSAIDA="$SAIDA/Tampinha-$VERSAO-instalador.exe" "$AQUI/pc/instalador.nsi"
+  echo "{\"name\":\"sistema-disk\",\"productName\":\"Sistema-Disk\",\"version\":\"$VERSAO\",\"main\":\"main.js\"}" > win/resources/app/package.json
+  NODE_PATH="$RESEDIT" node "$AQUI/pc/marca.cjs" win/Sistema-Disk.exe "$AQUI/pc/icone.ico" "$VERSAO"
+  makensis -V2 -NOCD ${RAPIDO:+-DRAPIDO} -DVERSAO="$VERSAO" -DPASTA="$T/win" -DICONE="$AQUI/pc/icone.ico" -DSAIDA="$SAIDA/Sistema-Disk-$VERSAO-instalador.exe" "$AQUI/pc/instalador.nsi"
 fi

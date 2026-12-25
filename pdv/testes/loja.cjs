@@ -30,15 +30,15 @@ let n = 0; const ok = (nome, c) => { assert.ok(c, nome); n++; console.log('  ok'
     await novo('Dose de whisky', async () => { await pc.getByRole('radio', { name: 'Dose de garrafa' }).click(); await dl(pc, 'Sai de qual garrafa').selectOption({ label: 'Whisky 1 L' }); await dl(pc, 'Quantas doses').fill('20'); await dl(pc, 'Preço de venda').pressSequentially('1000'); ok('custo da dose calculado', (await pc.locator('.tripla output').first().innerText()).includes('4,00')); await foto(pc, 'pc-produto'); });
     await novo('Fardo 12 latas', async () => { await pc.getByRole('radio', { name: 'Fardo' }).click(); await dl(pc, 'Qual unidade').selectOption({ label: 'Cerveja lata' }); await dl(pc, 'Quantas unidades').fill('12'); await dl(pc, 'Preço de venda').pressSequentially('5000'); });
     await vai(pc, 'ajustes'); await bt(pc, 'Nova pessoa').click(); await dl(pc, 'Nome', { exact: true }).fill('Bruno'); await dl(pc, 'PIN', { exact: false }).last().fill('1357'); await bt(pc, 'Salvar', true).click(); await pc.getByText('Pessoa salva').waitFor();
-    await bt(pc, /^Aparelhos/).click(); await bt(pc, 'Conectar aparelho').click(); await pc.locator('.qr svg').waitFor(); await foto(pc, 'pc-conectar');
-    const cod = (await pc.locator('.codigo').innerText()).replace(/\s/g, ''), link = S + '#conectar=' + Buffer.from(JSON.stringify({ u: PDV_URL, k: PDV_CHAVE, c: cod })).toString('base64url'); await pc.keyboard.press('Escape'); await livre(pc);
-    await bt(pc, 'Conectar aparelho').click(); await pc.locator('.qr svg').waitFor(); const cod2 = (await pc.locator('.codigo').innerText()).replace(/\s/g, ''); await pc.keyboard.press('Escape');
+    await pc.evaluate(() => { location.hash = 'dispositivos'; }); await pc.locator('.qr:not(.indo) svg').waitFor(); await foto(pc, 'pc-conectar');
+    const cod = (await pc.locator('.codigo').innerText()).replace(/\s/g, ''), link = S + '#conectar=' + Buffer.from(JSON.stringify({ u: PDV_URL, k: PDV_CHAVE, c: cod })).toString('base64url');
+    await vai(pc, 'inicio'); await vai(pc, 'dispositivos'); await pc.locator('.qr:not(.indo) svg').waitFor(); const cod2 = (await pc.locator('.codigo').innerText()).replace(/\s/g, ''); ok('cada abertura mostra outro código', cod !== cod2);
     const cIp = await b.newContext(), ip = vigia(await cIp.newPage(), 'iphone'); await ip.goto(S); await bt(ip, 'Usar na minha loja').click(); await ip.getByLabel('Endereço do projeto').fill(S + '#conectar=' + Buffer.from(JSON.stringify({ u: PDV_URL, k: PDV_CHAVE, c: cod2 })).toString('base64url')); await bt(ip, 'Continuar').click(); await ip.getByText('Quem vai usar?').waitFor(); ok('conecta colando o link (iPhone)', true); await cIp.close();
 
     // --- celular entra pelo link do QR code
     await cel.goto(link); await cel.getByText('Quem vai usar?').waitFor(); await bt(cel, 'Bruno').click(); await pin(cel, '1357'); await bt(cel, 'Entrar').click(); await cel.getByRole('heading', { name: /Bruno/ }).waitFor(); ok('celular conecta pelo link e vendedor entra', true);
     await vai(cel, 'produtos'); await cel.getByText('Cerveja lata', { exact: true }).waitFor(); ok('vendedor não vê custo nem margem', !/Margem|Custo/.test(await cel.locator('.tela').innerText()));
-    await bt(cel, 'Mais').click(); ok('vendedor não tem estoque, contas e relatórios', !/Estoque|Contas|Relatórios/.test(await cel.locator('dialog').innerText())); await cel.keyboard.press('Escape');
+    await bt(cel, 'Mais').click(); ok('vendedor não tem estoque, contas, relatórios nem conectar dispositivos', !/Estoque|Contas|Relatórios|Conectar/.test(await cel.locator('dialog').innerText())); await cel.keyboard.press('Escape');
     ok('dados do celular sem custo', !JSON.stringify(await no(cel, 'async (x, s, E) => [[...E.produtos.values()], E.custos]')).includes('custo'));
 
     // --- venda no PC com leitor de código e atalhos

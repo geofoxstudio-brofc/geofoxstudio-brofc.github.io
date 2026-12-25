@@ -51,7 +51,7 @@ async function pedirA(d, fn, corpo, limite) {
 /** Um PC que usa a loja de outro PC. Se o endereço mudar, procura de novo pela digital. */
 class Cliente {
   constructor(destino, aoMudar) { this.d = destino; this.aoMudar = aoMudar; this.quando = 0; }
-  apontar(d) { const { ips = [d.ip], porta, digital: g } = d; this.d = { ip: ips[0], porta, digital: g, ips }; this.aoMudar(this.d); }
+  apontar(d) { const { ips = [d.ip], porta, digital: g } = d; this.d = { ip: ips[0], porta, digital: g, ips }; this.quando = 0; this.aoMudar(this.d); }
   async pedir(fn, corpo, limite) {
     if (!this.d) return { status: 0, texto: '' };
     try { return await pedirA(this.d, fn, corpo, limite); } catch { /* tenta achar de novo */ }

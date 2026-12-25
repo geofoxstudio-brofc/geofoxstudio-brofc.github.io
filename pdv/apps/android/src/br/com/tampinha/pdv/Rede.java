@@ -61,7 +61,7 @@ class Rede {
       if (!d.has("ips")) d.put("ips", new JSONArray().put(d.getString("ip")));
       if (!d.getString("digital").matches("[0-9a-f]{64}")) return;
       if (!d.has("ip")) d.put("ip", d.getJSONArray("ips").getString(0));
-      guardar(d);
+      guardar(d); synchronized (this) { procurei = 0; } // endereço novo: pode procurar já
     } catch (JSONException e) { /* endereço inválido: fica o de antes */ }
   }
   private void guardar(JSONObject d) { destino = d; guardado.edit().putString("destino", d.toString()).apply(); }

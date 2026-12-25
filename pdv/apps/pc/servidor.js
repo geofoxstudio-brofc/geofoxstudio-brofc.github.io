@@ -45,7 +45,7 @@ class Loja {
     const alvo = this.via, a = this.segredos.atalho, certo = d => { try { return Object.entries(alvo).every(([n, p]) => fs.realpathSync.native(path.join(d, n)) === fs.realpathSync.native(p)); } catch { return false; } };
     if (!a || !certo(a)) {
       if (a) try { for (const n in alvo) fs.unlinkSync(path.join(a, n)); fs.rmdirSync(a); } catch { /* já não existe */ }
-      const d = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Tampinha-' + crypto.randomBytes(5).toString('hex')); fs.mkdirSync(d);
+      const d = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Sistema-Disk-' + crypto.randomBytes(5).toString('hex')); fs.mkdirSync(d);
       for (const [n, p] of Object.entries(alvo)) fs.symlinkSync(p, path.join(d, n), 'junction');
       this.segredos.atalho = d; this.guardarSegredos();
     }
@@ -168,7 +168,7 @@ class Loja {
   endereco() { return { ips: placas().map(p => p.address), porta: this.portaRede, digital: this.digital }; }
 
   // ---------- cópias de segurança
-  listaCopias() { try { return fs.readdirSync(this.copias).filter(x => /^copia \d{4}-\d\d-\d\d\.tampinha$/.test(x)).map(x => ({ nome: x, quando: fs.statSync(path.join(this.copias, x)).mtimeMs })).sort((a, b) => b.nome.localeCompare(a.nome)); } catch { return []; } }
+  listaCopias() { try { return fs.readdirSync(this.copias).filter(x => /^copia \d{4}-\d\d-\d\d\.(sistemadisk|tampinha)$/.test(x)).map(x => ({ nome: x, quando: fs.statSync(path.join(this.copias, x)).mtimeMs })).sort((a, b) => b.nome.localeCompare(a.nome)); } catch { return []; } }
   async montarCopia() {
     const partes = [];
     await this.dono.begin('isolation level repeatable read read only', async t => {
@@ -181,7 +181,7 @@ class Loja {
   }
   async copiar(motivo) {
     const v = this.v, h = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10); fs.mkdirSync(this.copias, { recursive: true });
-    gravar(path.join(this.copias, motivo ? `${motivo} ${h}.tampinha` : `copia ${h}.tampinha`), await this.montarCopia());
+    gravar(path.join(this.copias, motivo ? `${motivo} ${h}.sistemadisk` : `copia ${h}.sistemadisk`), await this.montarCopia());
     if (!motivo) { this.ultimaCopia = Date.now(); this.copiadoAte = v; }
     // Ficam as 15 mais novas e a primeira de cada mês.
     const l = this.listaCopias(), mes = new Set(l.map(x => l.filter(y => y.nome.slice(0, 13) === x.nome.slice(0, 13)).at(-1).nome));
@@ -194,7 +194,7 @@ class Loja {
   /** Traz a loja inteira de uma cópia para este PC: pessoas, PINs, vendas e os celulares já conectados. */
   async restaurar(texto, pin, aparelho) {
     if (this.instalada) return recusa('Este PC já tem uma loja.');
-    let c; try { c = JSON.parse(texto); } catch { /* cai no aviso */ } if (c?.tampinha !== 'copia') return recusa('Este arquivo não é uma cópia do Tampinha.');
+    let c; try { c = JSON.parse(texto); } catch { /* cai no aviso */ } if (c?.tampinha !== 'copia') return recusa('Este arquivo não é uma cópia do Sistema-Disk.');
     let k; for (const x of c.chaves) try { k = destrancar(await doPin(pin, Buffer.from(x.sal, 'base64')), x); break; } catch { /* não é o PIN deste Admin */ }
     if (!k) return recusa('Este PIN não abre a cópia. Use o PIN de Admin que valia no dia em que ela foi feita.');
     let d; try { d = JSON.parse(await gunzip(destrancar(k, c))); } catch { return recusa('Este arquivo está estragado. Tente outra cópia.'); }

@@ -1,9 +1,9 @@
 // Moldura do aplicativo: menus, estado da sincronização e troca de telas.
 import { html, render, useState, useE, E, mudar, ir, admin, plural, aviso, quando, iso, baixar, nativo, local, useErrorBoundary, tentar } from './base.js';
-import { Icone, Tampinha, Pessoa, Perguntas, Avisos, Modal, Vazio, Botao } from './ui.js';
+import { Icone, Logo, Pessoa, Perguntas, Avisos, Modal, Vazio, Botao } from './ui.js';
 import { iniciar, bloquear, sincronizar } from './sessao.js';
 import { kv, modo } from './banco.js';
-import { BoasVindas, Perfis, conectarPorLink } from './telas/entrada.js';
+import { BoasVindas, Perfis, AcharPc, conectarPorLink } from './telas/entrada.js';
 import { Inicio } from './telas/inicio.js';
 import { Vender } from './telas/vender.js';
 import { Historico } from './telas/historico.js';
@@ -13,9 +13,10 @@ import { Clientes } from './telas/clientes.js';
 import { Contas } from './telas/contas.js';
 import { Caixa } from './telas/caixa.js';
 import { Relatorios } from './telas/relatorios.js';
+import { Dispositivos } from './telas/dispositivos.js';
 import { Ajustes, copiaCompleta } from './telas/ajustes.js';
 
-const TELAS = { inicio: ['Início', Inicio], vender: ['Vender', Vender], caixa: ['Caixa', Caixa], historico: ['Histórico', Historico], produtos: ['Produtos', Produtos], clientes: ['Clientes', Clientes], estoque: ['Estoque', Estoque, 1], contas: ['Contas a pagar', Contas, 1], relatorios: ['Relatórios', Relatorios, 1], ajustes: ['Ajustes', Ajustes] };
+const TELAS = { inicio: ['Início', Inicio], vender: ['Vender', Vender], caixa: ['Caixa', Caixa], historico: ['Histórico', Historico], produtos: ['Produtos', Produtos], clientes: ['Clientes', Clientes], estoque: ['Estoque', Estoque, 1], contas: ['Contas a pagar', Contas, 1], relatorios: ['Relatórios', Relatorios, 1], dispositivos: ['Conectar dispositivos', Dispositivos, 1], ajustes: ['Ajustes', Ajustes] };
 const pode = k => TELAS[k] && (!TELAS[k][2] || admin());
 const sem = local ? 'Sem o PC da loja' : 'Sem internet';
 const marca = k => (k === 'contas' && E.contas?.vencidas) || (k === 'estoque' && estoqueBaixo().length) || 0;
@@ -26,15 +27,15 @@ function Nuvem({ curto }) {
   return html`<button type="button" class=${'nuvem ' + c} aria-label=${t} onClick=${() => setVer(true)}><${Icone} n=${i} t="18"/>${!curto && html`<span>${t}</span>`}${curto && n > 0 && html`<b class="conta">${n}</b>`}</button>
     ${ver && html`<${Modal} titulo="Sincronização" classe="estreito" aoFechar=${() => setVer(false)} rodape=${html`${erros.length > 0 && html`<${Botao} n="baixar" onClick=${() => baixar(`pendentes ${iso()}.json`, JSON.stringify(E.fila.map(f => ({ ...f.op, erro: f.erro })), null, 1), 'application/json')}>Baixar pendentes<//>`}<${Botao} tipo="principal" n="girar" onClick=${() => sincronizar()}>Sincronizar agora<//>`}>
       <p>${n ? `${plural(n, 'registro está guardado', 'registros estão guardados')} neste aparelho e ${n === 1 ? 'será enviado' : 'serão enviados'} quando houver ${local ? 'conexão com o PC da loja' : 'internet'}. Pode fechar e abrir de novo: nada se perde.` : E.online ? `Tudo que foi feito neste aparelho já está ${!local ? 'na nuvem' : E.servidorAqui ? 'guardado neste PC' : 'no PC da loja'}.` : sem + '. Pode continuar vendendo.'}</p>${E.falha && html`<p class="nota alerta">${E.falha}</p>`}
-      <ul class="linhas">${E.fila.map(f => html`<li key=${f.n}><span><strong>${NOMES[f.op.tipo]} ${f.op.dados.numero || f.op.dados.nome || ''}</strong><small>${quando(f.op.quando)}</small>${f.erro && html`<small class="ruim">${f.erro}</small>`}</span></li>`)}</ul>${E.ultimaSinc && html`<p class="nota">Última sincronização: ${quando(E.ultimaSinc).toLowerCase()}.</p>`}<//>`}`;
+      <ul class="linhas">${E.fila.map(f => html`<li key=${f.n}><span><strong>${NOMES[f.op.tipo]} ${f.op.dados.numero || f.op.dados.nome || ''}</strong><small>${quando(f.op.quando)}</small>${f.erro && html`<small class="ruim">${f.erro}</small>`}</span></li>`)}</ul><${AcharPc}/>${E.ultimaSinc && html`<p class="nota">Última sincronização: ${quando(E.ultimaSinc).toLowerCase()}.</p>`}<//>`}`;
 }
 const Item = ({ k, fechar }) => { const n = marca(k); return html`<a href=${'#' + k} class=${E.rota === k ? 'ativo' : ''} aria-current=${E.rota === k ? 'page' : null} onClick=${fechar}><${Icone} n=${k}/><span>${TELAS[k][0]}</span>${n > 0 && html`<b class="conta">${n}</b>`}</a>`; };
 
 function Aberto() {
   const [mais, setMais] = useState(false), rota = pode(E.rota) ? E.rota : 'inicio', Tela = TELAS[rota][1], lista = Object.keys(TELAS).filter(pode), baixo = ['inicio', 'vender', 'caixa', 'historico'];
   const tela = html`<${Protegida} key=${rota}><${Tela}/><//>`, sair = () => bloquear();
-  if (E.pc) return html`<div class="pc"><aside class="lateral"><div class="loja"><${Tampinha} texto=${E.loja.nome[0].toUpperCase()} t="40"/><strong>${E.loja.nome}</strong></div><nav aria-label="Menu">${lista.map(k => html`<${Item} key=${k} k=${k}/>`)}</nav><${Nuvem}/><button type="button" class="eu" onClick=${sair}><${Pessoa} u=${E.eu} t="40"/><span><strong>${E.eu.nome}</strong><small>Trocar usuário</small></span></button></aside><main class=${'tela r-' + rota}>${tela}</main></div>`;
-  return html`<div class="cel"><header class="topo-cel"><${Tampinha} texto=${E.loja.nome[0].toUpperCase()} t="32"/><strong>${E.loja.nome}</strong><${Nuvem} curto/><button type="button" class="eu" aria-label=${'Trocar usuário. Agora: ' + E.eu.nome} onClick=${sair}><${Pessoa} u=${E.eu} t="36"/></button></header><main class=${'tela r-' + rota}>${tela}</main>
+  if (E.pc) return html`<div class="pc"><aside class="lateral"><div class="loja"><${Logo} t="44"/><strong>${E.loja.nome}</strong></div><nav aria-label="Menu">${lista.map(k => html`<${Item} key=${k} k=${k}/>`)}</nav><${Nuvem}/><button type="button" class="eu" onClick=${sair}><${Pessoa} u=${E.eu} t="40"/><span><strong>${E.eu.nome}</strong><small>Trocar usuário</small></span></button></aside><main class=${'tela r-' + rota}>${tela}</main></div>`;
+  return html`<div class="cel"><header class="topo-cel"><${Logo} t="36"/><strong>${E.loja.nome}</strong><${Nuvem} curto/><button type="button" class="eu" aria-label=${'Trocar usuário. Agora: ' + E.eu.nome} onClick=${sair}><${Pessoa} u=${E.eu} t="36"/></button></header><main class=${'tela r-' + rota}>${tela}</main>
     <nav class="inferior" aria-label="Menu">${baixo.map(k => html`<${Item} key=${k} k=${k}/>`)}<button type="button" class=${!baixo.includes(rota) ? 'ativo' : ''} onClick=${() => setMais(true)}><${Icone} n="menu"/><span>Mais</span>${lista.some(k => !baixo.includes(k) && marca(k)) && html`<b class="conta">!</b>`}</button></nav>
     ${mais && html`<${Modal} titulo="Mais" aoFechar=${() => setMais(false)}><nav class="grade-menu">${lista.filter(k => !baixo.includes(k)).map(k => html`<${Item} key=${k} k=${k} fechar=${() => setMais(false)}/>`)}</nav><button type="button" class="botao largo" onClick=${() => { setMais(false); sair(); }}><${Icone} n="trocar"/><span>Trocar usuário</span></button><//>`}</div>`;
 }
@@ -46,7 +47,7 @@ function App() {
   useE();
   return html`${E.outraAba ? html`<main class="entrada boas"><div class="cartao"><h1>O sistema está aberto em outra janela</h1><p>Para não misturar vendas, use uma janela por aparelho.</p><${Botao} tipo="principal largo" onClick=${() => location.reload()}>Usar nesta janela<//></div></main>`
     : E.erroGeral ? html`<main class="entrada boas"><div class="cartao"><h1>Não consegui abrir</h1><p>${E.erroGeral}</p><${Botao} tipo="principal largo" onClick=${() => location.reload()}>Tentar de novo<//></div></main>`
-    : { carregando: html`<main class="entrada boas"><${Tampinha} texto="T" t="96"/><p role="status">${modo() === 'demo' ? 'Preparando a demonstração…' : 'Abrindo…'}</p></main>`, perfis: html`<${Perfis}/>`, aberto: html`<${Aberto}/>` }[E.fase] || html`<${BoasVindas}/>`}<${Perguntas}/><${Avisos}/>`;
+    : { carregando: html`<main class="entrada boas"><${Logo} t="120"/><p role="status">${modo() === 'demo' ? 'Preparando a demonstração…' : 'Abrindo…'}</p></main>`, perfis: html`<${Perfis}/>`, aberto: html`<${Aberto}/>` }[E.fase] || html`<${BoasVindas}/>`}<${Perguntas}/><${Avisos}/>`;
 }
 
 // Link de conexão com o aplicativo já aberto: começa de novo, já com o link.

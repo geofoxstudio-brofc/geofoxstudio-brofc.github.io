@@ -1,5 +1,5 @@
 // Usa o aplicativo instalado como numa loja de verdade.
-// PC: cria a loja, atende outro aparelho pela rede, aguenta queda de luz. Uso: node instalado-loja.mjs pc Tampinha.exe pasta-downloads
+// PC: cria a loja, atende outro aparelho pela rede, aguenta queda de luz. Uso: node instalado-loja.mjs pc Sistema-Disk.exe pasta-downloads
 // Android: acha o PC da loja, vende com e sem ele. Uso: SERVIR="pasta-dos-dados pasta-do-postgres" node instalado-loja.mjs android
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -32,10 +32,10 @@ try {
     const outro = { ...l[0], digital: '0'.repeat(64) }, falso = new Cliente(null, () => {}); falso.apontar(outro); ok('PC com outra identidade é recusado', (await falso.pedir('pdv_situacao', {}, 4000)).status === 0);
     const dois = new Cliente(null, () => {}); dois.apontar({ ...l[0], ip: '10.255.255.1', ips: ['10.255.255.1', l[0].ip] }); ok('PC com dois endereços: se um não serve, usa o outro', (await dois.pedir('pdv_situacao', {}, 15000)).status === 200 && dois.d.ip !== '10.255.255.1');
     // como puxar da tomada: mata o programa e o banco
-    await vender(); await quando('segunda venda guardada', async () => !(await fila())); ws.close(); if (process.platform === 'win32') for (const i of ['Tampinha.exe', 'postgres.exe']) try { execFileSync('taskkill', ['/F', '/IM', i], { stdio: 'ignore' }); } catch { /* já caiu junto */ } else { filho.kill('SIGKILL'); execFileSync('pkill', ['-9', '-f', process.env.TAMPINHA_DADOS + '/loja/banco']); } await espera(2500);
+    await vender(); await quando('segunda venda guardada', async () => !(await fila())); ws.close(); if (process.platform === 'win32') for (const i of [process.env.EXE || 'Sistema-Disk.exe', 'postgres.exe']) try { execFileSync('taskkill', ['/F', '/IM', i], { stdio: 'ignore' }); } catch { /* já caiu junto */ } else { filho.kill('SIGKILL'); execFileSync('pkill', ['-9', '-f', process.env.TAMPINHA_DADOS + '/loja/banco']); } await espera(2500);
     await ligar(); await entrar('Ana', '246810'); await quando('depois da queda, tudo no lugar', async () => (await estoque()) === 98 && !(await fila()) && (await js(`import('./js/nuvem.js').then(m => m.aoVivo())`)), 60000);
     // fechado à força pelo Gerenciador de Tarefas: o banco sobra ligado sozinho
-    ws.close(); if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/IM', 'Tampinha.exe'], { stdio: 'ignore' }); else filho.kill('SIGKILL'); await espera(2000);
+    ws.close(); if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/IM', process.env.EXE || 'Sistema-Disk.exe'], { stdio: 'ignore' }); else filho.kill('SIGKILL'); await espera(2000);
     await ligar(); await entrar('Ana', '246810'); await vender(); await quando('banco que sobrou ligado é reaproveitado sem perder nada', async () => (await estoque()) === 97 && !(await fila()), 60000);
     await vai('ajustes'); await clicar('Cópia de segurança'); await texto('Neste PC'); await foto('l3-copia'); console.log('     ', await js(`TampinhaApp.loja.estado().then(JSON.stringify)`)); ok('Windows deixa os celulares falarem com o PC', await js(`TampinhaApp.loja.estado().then(e => e.liberado)`));
   } else {
@@ -48,7 +48,7 @@ try {
       console.log('      tentativa', i, await js('JSON.stringify(window.avisos)'), adb('shell', "logcat -d -s Tampinha:I | tail -8")); if (i > 2) break; await espera(3000);
     }
     await entrar('Ana', '246810'); ok('entra só com o PIN do Admin', true); await vender(); await quando('venda do celular chega ao PC', async () => (await noPc()) === 99); await foto('l3-vendeu');
-    ok('avisos ao vivo', await js(`import('./js/nuvem.js').then(m => m.aoVivo())`)); await quando('cópia trancada fica no celular', async () => /Tampinha copia Adega do Teste .*\.tampinha/.test(adb('shell', 'ls -l /sdcard/Download')), 40000); console.log('     ', adb('shell', 'ls -l /sdcard/Download').trim().split('\n').at(-1));
+    ok('avisos ao vivo', await js(`import('./js/nuvem.js').then(m => m.aoVivo())`)); await quando('cópia trancada fica no celular', async () => /Sistema-Disk copia Adega do Teste .*\.sistemadisk/.test(adb('shell', 'ls -l /sdcard/Download')), 40000); console.log('     ', adb('shell', 'ls -l /sdcard/Download').trim().split('\n').at(-1));
     execFileSync('bash', ['-c', `kill -9 ${servidor.pid}; pkill -9 -x postgres || true`]); await espera(1500); await vender(); ok('sem o PC, continua vendendo', (await fila()) >= 1); adb('shell', 'am', 'force-stop', PKG); ws.close(); await espera(1500); await ligar(); await entrar('Ana', '246810'); await ate(`import('./js/base.js').then(b => !b.E.online)`, 30000); ok('fechado e aberto sem o PC: a venda continua guardada', (await fila()) >= 1); await foto('l4-sem-pc');
     await liga(); await quando('PC voltou: a venda parada chega sozinha', async () => (await noPc()) === 98 && !(await fila()), 60000); ok('sem sair do aplicativo', await tela(/Principal/)); await foto('l5-fim');
   }

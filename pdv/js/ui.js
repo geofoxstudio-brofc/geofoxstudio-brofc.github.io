@@ -5,7 +5,7 @@ import { autorizar, consultar } from './sessao.js';
 
 export const Icone = ({ n, t = 20 }) => html`<svg class="icone" width=${t} height=${t} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: icones[n] || '' }}></svg>`;
 
-// A tampinha de garrafa, com 21 dentes como a de verdade: é a marca e o avatar das pessoas.
+// A tampinha de garrafa, com 21 dentes como a de verdade: é o avatar das pessoas.
 const DENTES = (() => {
   let p = '';
   for (let i = 0; i < 21; i++) {
@@ -18,6 +18,8 @@ export const Tampinha = ({ cor = '#FFB81C', texto = '', foto, t = 40 }) => html`
   <path d=${DENTES} fill=${cor}/><circle cx="50" cy="50" r="36" fill="#fff" fill-opacity=".16"/><circle cx="50" cy="50" r="36" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="1.5"/>
   ${foto ? html`<image href=${foto} x="15" y="15" width="70" height="70" style="clip-path:circle(50%)"/>` : html`<text x="50" y="51" dominant-baseline="central" text-anchor="middle" fill="#fff" font-size=${texto.length > 1 ? 32 : 42} font-weight="800">${texto}</text>`}
 </svg>`;
+/** A marca do sistema: a mesma imagem do ícone. */
+export const Logo = ({ t = 40 }) => html`<img class="logo" src=${t > 64 ? 'icones/icone-512.png' : 'icones/icone-192.png'} width=${t} height=${t} alt=""/>`;
 export const Pessoa = ({ u, t = 40 }) => html`<${Tampinha} cor=${u?.cor} foto=${E.fotos.get(u?.foto_id)} texto=${(u?.nome || '?')[0].toUpperCase()} t=${t}/>`;
 
 // Etiqueta de gôndola: preço grande, centavos no alto.
@@ -157,7 +159,7 @@ export function Leitor({ aoLer, aoFechar, varios, qr }) {
     })();
     return () => { vivo = false; fluxo?.getTracks().forEach(t => t.stop()); };
   }, []);
-  return html`<${Modal} titulo=${qr ? 'Ler o quadrado do PC' : 'Ler código de barras'} classe="leitor" aoFechar=${aoFechar}>${erro ? html`<${Vazio} icone="camera" titulo="Câmera indisponível" texto=${erro}/>` : html`<div class="visor"><video ref=${video} playsinline muted></video><i></i></div><p class="centro">${qr ? 'Aponte para o quadrado em Ajustes, Aparelhos, Conectar aparelho.' : ultimo ? 'Último código: ' + ultimo : 'Aponte a câmera para o código.'}</p>`}<//>`;
+  return html`<${Modal} titulo=${qr ? 'Escanear QR Code' : 'Ler código de barras'} classe="leitor" aoFechar=${aoFechar}>${erro ? html`<${Vazio} icone="camera" titulo="Câmera indisponível" texto=${erro}/>` : html`<div class=${qr ? 'visor alvo' : 'visor'}><video ref=${video} playsinline muted></video><i></i></div><p class="centro">${qr ? 'No PC da loja, abra Conectar dispositivos e aponte a câmera para o QR Code.' : ultimo ? 'Último código: ' + ultimo : 'Aponte a câmera para o código.'}</p>`}<//>`;
 }
 let som;
 export function apito() { try { som ??= new AudioContext(); const o = som.createOscillator(), g = som.createGain(); o.frequency.value = 1400; g.gain.value = 0.06; o.connect(g).connect(som.destination); o.start(); o.stop(som.currentTime + 0.08); } catch {} }

@@ -7,6 +7,6 @@ const fs = require('fs');
   R.Resource.IconGroupEntry.replaceIconsForResource(res.entries, grupo.id, grupo.lang, R.Data.IconFile.from(fs.readFileSync(ico)).icons.map(i => i.data));
   const v = R.Resource.VersionInfo.fromEntries(res.entries)[0], [a, b, c] = versao.split('.').map(Number);
   v.setFileVersion(a, b, c, 0); v.setProductVersion(a, b, c, 0);
-  for (const l of v.getAllLanguagesForStringValues()) v.setStringValues(l, { ProductName: 'Tampinha', FileDescription: 'Tampinha PDV', CompanyName: 'Tampinha', InternalName: 'Tampinha', OriginalFilename: 'Tampinha.exe', FileVersion: versao, ProductVersion: versao });
+  for (const l of v.getAllLanguagesForStringValues()) v.setStringValues(l, { ProductName: 'Sistema-Disk', FileDescription: 'Sistema-Disk', CompanyName: 'Sistema-Disk', InternalName: 'Sistema-Disk', OriginalFilename: 'Sistema-Disk.exe', FileVersion: versao, ProductVersion: versao });
   v.outputToResourceEntries(res.entries); res.outputResource(pe); fs.writeFileSync(exe, Buffer.from(pe.generate()));
 })();

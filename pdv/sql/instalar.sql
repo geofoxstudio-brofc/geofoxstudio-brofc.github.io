@@ -1,5 +1,5 @@
 -- ============================================================================
--- TAMPINHA PDV: banco de dados completo
+-- SISTEMA-DISK: banco de dados completo
 -- Cole tudo no "SQL Editor" do Supabase e clique em Run.
 -- Pode rodar de novo quando houver atualização: nada é apagado.
 -- A última linha do resultado mostra o CÓDIGO DE INSTALAÇÃO.
@@ -1053,7 +1053,7 @@ end $$;
 
 -- ---------------------------------------------------------------- BACKUP
 create or replace function pdv.copia(p_completa boolean) returns jsonb language plpgsql stable as $$
-declare t text; r jsonb := jsonb_build_object('sistema', 'Tampinha PDV', 'gerado_em', now()); x jsonb;
+declare t text; r jsonb := jsonb_build_object('sistema', 'Sistema-Disk', 'gerado_em', now()); x jsonb;
 begin
   foreach t in array array['loja','usuarios','aparelhos','categorias','produtos','clientes','caixas','caixa_movs','vendas','venda_itens','pagamentos','devolucoes','devolucao_itens','estoque_movs','cliente_movs','contas','historico'] loop
     execute format('select coalesce(jsonb_agg(to_jsonb(q) - ''pin_hash'' - ''token_hash'' - ''canal''), ''[]'') from pdv.%I q', t) into x;
@@ -1141,6 +1141,7 @@ begin
   a := pdv.novo_aparelho(p_aparelho);
   perform set_config('pdv.aparelho', a->>'id', true);
   perform pdv.registrar('aparelho_conectado', (a->>'id')::uuid, a->>'nome');
+  perform pdv.avisar();
   return a;
 end $$;
 
@@ -1162,6 +1163,7 @@ begin
   a := pdv.novo_aparelho(p_aparelho);
   perform set_config('pdv.usuario', u.id::text, true), set_config('pdv.aparelho', a->>'id', true);
   perform pdv.registrar('aparelho_conectado', (a->>'id')::uuid, a->>'nome');
+  perform pdv.avisar();
   return a;
 end $$;
 

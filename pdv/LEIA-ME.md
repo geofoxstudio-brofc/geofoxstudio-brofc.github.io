@@ -1,22 +1,29 @@
-# Tampinha: o caixa da loja no PC e no celular
+# Sistema-Disk: o caixa da loja no PC e no celular
 
 Tudo fica guardado no PC da loja. Não precisa de internet, de conta nem de mensalidade.
 
 ## 1. No PC da loja (Windows 10 ou 11)
 
-1. Abra o arquivo **Tampinha-1.1.0-instalador.exe**.
+1. Abra o arquivo **Sistema-Disk-1.2.0-instalador.exe**.
 2. O Windows deve mostrar um aviso azul, porque o programa não tem o selo pago da Microsoft. Clique em **Mais informações** e em **Executar assim mesmo**.
-3. Depois ele pergunta se o Tampinha pode fazer alterações. Clique em **Sim**: é o que deixa os celulares falarem com o PC.
-4. O Tampinha abre sozinho. Preencha o nome da loja, o seu nome e um PIN de 6 números.
+3. Depois ele pergunta se o Sistema-Disk pode fazer alterações. Clique em **Sim**: é o que deixa os celulares falarem com o PC.
+4. O Sistema-Disk abre sozinho. Preencha o nome da loja, o seu nome e um PIN de 6 números.
 5. Aparece um **código de emergência**. Tire uma foto: ele troca o PIN do Admin se você esquecer.
 
 Depois, em **Ajustes**: em **Pessoas**, cadastre os vendedores, cada um com o próprio PIN. Em **Importar planilha**, traga produtos e clientes do Nex em CSV.
 
 ## 2. Em cada celular (Android 8 ou mais novo)
 
-1. Mande o arquivo **Tampinha-1.1.0.apk** para o celular (WhatsApp, Google Drive ou cabo) e toque nele. Permita a instalação. Se o Play Protect avisar que não conhece o aplicativo, escolha **Instalar assim mesmo**.
-2. Com o celular no Wi-Fi da loja, abra o Tampinha. Ele acha a loja sozinho.
+1. Mande o arquivo **Sistema-Disk-1.2.0.apk** para o celular (WhatsApp, Google Drive ou cabo) e toque nele. Permita a instalação. Se o Play Protect avisar que não conhece o aplicativo, escolha **Instalar assim mesmo**.
+2. Com o celular no Wi-Fi da loja, abra o Sistema-Disk. Ele acha a loja sozinho.
 3. Digite o PIN do Admin uma vez. Dali em diante cada um entra com o próprio PIN.
+
+**Não achou a loja? Use o QR Code:**
+
+1. No PC, entre como Admin e abra **Conectar dispositivos**, no menu.
+2. No celular, toque em **Escanear QR Code** e aponte para a tela do PC. Ele conecta na hora, sem o PIN do Admin.
+
+O celular precisa estar no mesmo Wi-Fi do PC também neste caso. Cada QR Code vale 15 minutos e serve para um aparelho; depois aparece outro.
 
 **Outro PC:** instale igual. Ele também acha a loja sozinho. **iPhone** não aceita APK.
 
@@ -26,7 +33,7 @@ Depois, em **Ajustes**: em **Pessoas**, cadastre os vendedores, cada um com o pr
 - **PC desligado ou celular fora do Wi-Fi:** o celular continua vendendo, abrindo e fechando caixa, cadastrando cliente e recebendo fiado. Quando volta, manda tudo sozinho. Produtos, estoque, contas, relatórios e cancelamentos esperam a conexão.
 - Para entrar sem conexão, a pessoa precisa ter entrado pelo menos uma vez com conexão naquele aparelho.
 - **Faltou luz:** o que já foi concluído está gravado. Ao abrir, a venda em andamento volta.
-- Não desinstale nem limpe os dados do Tampinha com registros esperando envio: eles ainda só existem naquele aparelho.
+- Não desinstale nem limpe os dados do Sistema-Disk com registros esperando envio: eles ainda só existem naquele aparelho.
 - Se os clientes usam o seu Wi-Fi, ligue a rede de visitantes do roteador para eles e deixe a loja na principal.
 
 ## Dia a dia
@@ -42,17 +49,18 @@ Depois, em **Ajustes**: em **Pessoas**, cadastre os vendedores, cada um com o pr
 
 ## Cópia de segurança (automática)
 
-- No PC: várias vezes ao dia, na pasta **Documentos, Tampinha - cópias**. Se o OneDrive estiver ligado nessa pasta, ela também vai para a nuvem.
+- No PC: várias vezes ao dia, na pasta **Documentos, Sistema-Disk - cópias** (ou **Tampinha - cópias**, se você começou antes da troca de nome). Se o OneDrive estiver ligado nessa pasta, ela também vai para a nuvem.
 - No celular: quando o Admin entra, fica uma cópia na pasta **Downloads** (as 3 mais novas).
 - As cópias só abrem com o PIN do Admin.
 
-**O PC quebrou:** instale o Tampinha em outro, clique em **Trazer a loja de uma cópia de segurança**, escolha o arquivo mais novo e digite o PIN. Volta tudo, e os celulares se conectam sozinhos. O que foi vendido depois da última cópia pode faltar, por isso vale entrar todo dia no celular como Admin.
+**O PC quebrou:** instale o Sistema-Disk em outro, clique em **Trazer a loja de uma cópia de segurança**, escolha o arquivo mais novo e digite o PIN. Volta tudo, e os celulares se conectam sozinhos. O que foi vendido depois da última cópia pode faltar, por isso vale entrar todo dia no celular como Admin.
 
 ## Se algo der errado
 
-- **O celular não acha o PC:** confira se os dois estão no mesmo Wi-Fi e se o Tampinha está aberto no PC. No PC, em **Ajustes, Aparelhos**, veja se aparece **Liberar agora**. Se ainda não achar, clique em **Conectar aparelho** e leia o quadrado com a câmera.
+- **O celular não acha o PC:** confira se os dois estão no mesmo Wi-Fi e se o Sistema-Disk está aberto no PC. No PC, em **Conectar dispositivos**, veja se aparece **Liberar agora**. Se ainda não achar, escaneie o QR Code dessa tela.
+- **O celular já conectava e parou de achar o PC:** toque na nuvem, no alto da tela, e em **Escanear o QR Code do PC da loja**. As vendas guardadas nele continuam lá e são enviadas.
 - **Esqueci o PIN do Admin:** na tela do PIN, toque em **Esqueci o PIN** e use o código de emergência. Outro Admin também pode trocar em Ajustes, Pessoas.
-- **Atualizar:** instale o arquivo novo por cima, no PC e nos celulares. Os dados continuam. O APK novo precisa ser assinado com a mesma chave: guarde o **chave-do-apk.zip** e não passe para ninguém.
+- **Atualizar:** instale o arquivo novo por cima, no PC e nos celulares. Os dados continuam. Quem tinha o **Tampinha** (o nome antigo) faz igual: ele vira Sistema-Disk com tudo o que já estava lá. O APK novo precisa ser assinado com a mesma chave: guarde o **chave-do-apk.zip** e não passe para ninguém.
 
 ## Ainda não tem
 

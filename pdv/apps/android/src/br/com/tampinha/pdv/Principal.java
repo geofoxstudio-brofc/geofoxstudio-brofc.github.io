@@ -74,11 +74,11 @@ public class Principal extends Activity {
     tela.setWebChromeClient(new Janela());
     Matcher m = Pattern.compile("Chrome/(\\d+)").matcher(s.getUserAgentString());
     if (m.find() && Integer.parseInt(m.group(1)) < 114) {
-      new AlertDialog.Builder(this).setTitle("Atualize o celular para continuar").setMessage("Na Play Store, atualize o \"Android System WebView\" e o \"Google Chrome\". Depois abra o Tampinha de novo.").setPositiveButton("Certo", null).show();
+      new AlertDialog.Builder(this).setTitle("Atualize o celular para continuar").setMessage("Na Play Store, atualize o \"Android System WebView\" e o \"Google Chrome\". Depois abra o Sistema-Disk de novo.").setPositiveButton("Certo", null).show();
     }
     tela.loadUrl("https://" + CASA + "/" + conexao(getIntent()));
   }
-  /** Link tampinha://loja/#conectar=... aberto pela câmera do celular. */
+  /** Link sistemadisk://loja/#conectar=... aberto pela câmera do celular. */
   private String conexao(Intent i) {
     Uri u = i == null ? null : i.getData();
     String f = u == null ? null : u.getEncodedFragment();
@@ -204,7 +204,7 @@ public class Principal extends Activity {
     @JavascriptInterface public String destino() { return rede.destino(); }
     /** Nas cópias automáticas ficam só as mais novas. Só enxerga (e só apaga) arquivos feitos por este aplicativo. */
     @JavascriptInterface public void limparCopias(String prefixo, int manter) {
-      if (Build.VERSION.SDK_INT < 29 || !prefixo.startsWith("Tampinha copia ")) return;
+      if (Build.VERSION.SDK_INT < 29 || !prefixo.startsWith("Sistema-Disk copia ")) return;
       Uri d = Uri.parse("content://media/external/downloads");
       Cursor c = getContentResolver().query(d, new String[] { "_id", "_display_name" }, "owner_package_name = ?", new String[] { getPackageName() }, "date_added DESC, _id DESC");
       if (c == null) return;
@@ -214,7 +214,7 @@ public class Principal extends Activity {
     }
     @JavascriptInterface public void imprimir() {
       runOnUiThread(new Runnable() { @Override public void run() {
-        ((PrintManager) getSystemService(PRINT_SERVICE)).print("Tampinha", tela.createPrintDocumentAdapter("Tampinha"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+        ((PrintManager) getSystemService(PRINT_SERVICE)).print("Sistema-Disk", tela.createPrintDocumentAdapter("Sistema-Disk"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
       } });
     }
     @JavascriptInterface public void compartilhar(final String texto) {
