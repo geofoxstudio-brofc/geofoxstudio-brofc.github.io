@@ -1,4 +1,4 @@
-import { html, useState, useEffect, E, mudar, brl, qtd, r2, soma, uuid, aviso, admin, tentar, perguntar, FORMAS, quando, dia, hora, ir, plural } from '../base.js';
+import { html, useState, useEffect, E, mudar, brl, qtd, r2, soma, uuid, aviso, admin, tentar, perguntar, FORMAS, quando, dia, hora, ir, plural, local as noPc } from '../base.js';
 import { Icone, Modal, Campo, Texto, Quantidade, Vazio, Selo, Botao, Lista, Titulo, Periodo, usePeriodo, useConsulta, Espera, Escolha, Chave, Etiqueta, Busca } from '../ui.js';
 import { gravar, listaPedidos, caixaAtual, consultar } from '../sessao.js';
 import { liberar, trocar, novo, atual, admins } from '../carrinho.js';
@@ -22,7 +22,7 @@ export function Historico() {
       ${(mais.length ? mais.length % 60 === 0 : d.itens.length === 60) && html`<button type="button" class="botao largo" onClick=${async () => { const r = await tentar(() => consultar('pdv_vendas', { f: { ...filtro, antes: l.at(-1).quando } })); if (r) { if (!r.itens.length) aviso('Não há mais vendas neste período.'); setMais([...mais, ...r.itens]); } }}>Mostrar vendas mais antigas</button>`}`; }}<//>
     ${ver && html`<${VerVenda} id=${ver.id} local=${ver.local} fechar=${() => setVer(null)}/>`}${ped && html`<${Pedidos} pedidos=${pedidos} fechar=${() => setPed(false)} aoAbrir=${() => { setPed(false); ir('vender'); }}/>`}`;
 }
-const Situacao = v => (v.status === 'cancelada' ? html`<${Selo} tipo="ruim">Cancelada<//>` : v.devolvido > 0 ? html`<${Selo} tipo="alerta">Devolução ${brl(v.devolvido)}<//>` : v.entrega ? html`<${Selo}>Entrega<//>` : '');
+export const Situacao = v => (v.status === 'cancelada' ? html`<${Selo} tipo="ruim">Cancelada<//>` : v.devolvido > 0 ? html`<${Selo} tipo="alerta">Devolução ${brl(v.devolvido)}<//>` : v.entrega ? html`<${Selo}>Entrega<//>` : '');
 
 export function VerVenda({ id, local, fechar }) {
   const q = useConsulta('pdv_venda', local ? null : { p_id: id }), [guardada, setG] = useState(null), [dev, setDev] = useState(false);
@@ -37,7 +37,7 @@ export function VerVenda({ id, local, fechar }) {
   };
   const pode = q.dados && v.status === 'concluida';
   return html`<${Modal} titulo=${'Venda ' + v.numero} aoFechar=${fechar} rodape=${html`<${Botao} n="imprimir" onClick=${() => imprimirRecibo(v)}>Imprimir<//><${Botao} n="enviar" onClick=${() => mandar(textoRecibo(v), v.cliente_telefone)}>Mandar<//>${pode && html`<${Botao} n="desfazer" onClick=${() => setDev(true)}>Trocar ou devolver<//>${!v.devolucoes.length && html`<${Botao} tipo="perigo" onClick=${cancelar}>Cancelar<//>`}`}`}>
-    ${v.status === 'cancelada' && html`<p class="nota alerta"><${Icone} n="alerta" t="18"/>Cancelada por ${v.cancelada_por_nome} (${quando(v.cancelada_em)}). Motivo: ${v.cancelada_motivo}</p>`}${!q.dados && html`<p class="nota">Ainda não enviada. Para cancelar ou devolver, espere a internet voltar.</p>`}
+    ${v.status === 'cancelada' && html`<p class="nota alerta"><${Icone} n="alerta" t="18"/>Cancelada por ${v.cancelada_por_nome} (${quando(v.cancelada_em)}). Motivo: ${v.cancelada_motivo}</p>`}${!q.dados && html`<p class="nota">${local ? 'Ainda não enviada.' : 'Sem conexão agora.'} Para cancelar ou devolver, espere a ${noPc ? 'conexão com o PC da loja' : 'internet'} voltar.</p>`}
     <dl class="ficha"><div><dt>Quando</dt><dd>${dia(v.quando)} às ${hora(v.quando)}</dd></div><div><dt>Vendedor</dt><dd>${v.vendedor}${v.usuario !== v.vendedor ? ` (registrada por ${v.usuario})` : ''}</dd></div>${v.cliente && html`<div><dt>Cliente</dt><dd>${v.cliente}</dd></div>`}${v.aparelho && html`<div><dt>Aparelho</dt><dd>${v.aparelho}${v.caixa_numero ? ', caixa ' + v.caixa_numero : ''}</dd></div>`}${v.autorizado_nome && html`<div><dt>Autorizado por</dt><dd>${v.autorizado_nome}</dd></div>`}${v.entrega && html`<div><dt>Entrega</dt><dd>${[v.entrega.nome, v.entrega.endereco, v.entrega.telefone].filter(Boolean).join(', ')}</dd></div>`}${v.observacao && html`<div><dt>Observação</dt><dd>${v.observacao}</dd></div>`}</dl>
     <ul class="linhas">${v.itens.map(i => html`<li><span><strong>${i.nome}</strong><small>${qtd(i.qtd)} × ${brl(i.preco)}${i.devolvido > 0 ? `, devolvido ${qtd(i.devolvido)}` : ''}</small></span><b>${brl(i.total ?? i.qtd * i.preco)}</b></li>`)}</ul>
     <table class="simples"><tbody>${v.desconto > 0 && html`<tr><td>Desconto</td><td class="num">-${brl(v.desconto)}</td></tr>`}${v.taxa_entrega > 0 && html`<tr><td>Taxa de entrega</td><td class="num">${brl(v.taxa_entrega)}</td></tr>`}<tr class="forte"><td>Total</td><td class="num">${brl(v.total)}</td></tr>${v.pagamentos.map(p => html`<tr><td>${FORMAS[p.forma]}</td><td class="num">${brl(p.valor)}</td></tr>`)}${v.troco > 0 && html`<tr><td>Troco</td><td class="num">${brl(v.troco)}</td></tr>`}

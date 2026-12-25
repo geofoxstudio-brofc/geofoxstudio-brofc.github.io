@@ -142,6 +142,13 @@ ok('importação', r.novos === 1 && r.atualizados === 1);
 ok('backup sem segredos', !/pin_hash|token_hash|"token"/.test(JSON.stringify(await rpc('pdv_exportar', { p_token: adm.token }))));
 ok('backup diário existe', (await rpc('pdv_backups', { p_token: adm.token })).length >= 0);
 
+// últimas vendas no Início
+const va = id(); await g(adm, 'venda', { ...venda(va, [{ produto_id: lata, qtd: 2, preco: 6 }, { produto_id: dose, qtd: 1, preco: 10 }], [{ forma: 'pix', valor: 12 }, { forma: 'dinheiro', valor: 10 }]), vendedor_id: pc.usuario_id });
+const ia = await rpc('pdv_inicio', { p_token: adm.token }), iv = await rpc('pdv_inicio', { p_token: ven.token }), u = ia.vendas.find(v => v.id === va);
+ok('Início traz as últimas vendas, da mais nova para a mais antiga', ia.vendas.length === 5 && ia.vendas.every((v, i, l) => v.itens.length && (!i || new Date(l[i - 1].quando) >= new Date(v.quando))));
+ok('com produtos, quantidade e pagamento', u.itens.map(i => i.qtd).join() === '2,1' && u.itens.every(i => i.nome) && u.formas.join() === 'pix,dinheiro' && u.total === 22);
+ok('vendedor só recebe as dele, sem custo nem lucro', iv.vendas.length > 0 && !iv.vendas.some(v => v.id === va) && !/custo|lucro/.test(JSON.stringify(iv)));
+
 // bloqueio por PIN e remoção do aparelho
 for (let i = 0; i < 5; i++) r = await rpc('pdv_entrar', { p_aparelho: cel.token, p_usuario: bru, p_pin: '0001' });
 ok('PIN certo espera depois de 5 erros', (await rpc('pdv_entrar', { p_aparelho: cel.token, p_usuario: bru, p_pin: '1357' })).erro === 'espera');

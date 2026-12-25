@@ -1288,14 +1288,20 @@ create or replace function public.pdv_fotos(p_aparelho text, p_ids uuid[]) retur
 $$;
 
 create or replace function public.pdv_inicio(p_token text) returns jsonb language plpgsql security definer set search_path = pdv, extensions, public as $$
-declare h date := pdv.hoje(); v_admin boolean; r jsonb;
+declare h date := pdv.hoje(); v_admin boolean; r jsonb; v_ultimas jsonb;
 begin
   perform pdv.identificar(p_token);
   v_admin := pdv.sou_admin();
+  -- as últimas vendas, com o que saiu em cada uma (vendedor só recebe as dele)
+  select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'numero', v.numero, 'status', v.status, 'quando', v.quando, 'total', v.total,
+      'devolvido', (select coalesce(sum(valor), 0) from pdv.devolucoes where venda_id = v.id),
+      'formas', (select coalesce(jsonb_agg(forma order by id), '[]') from pdv.pagamentos where venda_id = v.id),
+      'itens', (select coalesce(jsonb_agg(jsonb_build_object('nome', i.nome, 'qtd', i.qtd) order by i.ctid), '[]') from pdv.venda_itens i where venda_id = v.id)) order by v.quando desc), '[]') into v_ultimas
+    from (select * from pdv.vendas where status in ('concluida', 'cancelada') and quando > now() - interval '7 days' and (v_admin or pdv.eu() in (usuario_id, vendedor_id)) order by quando desc limit 5) v;
   select jsonb_build_object('qtd', count(*), 'total', coalesce(sum(total), 0)) into r from pdv.vendas
    where status = 'concluida' and quando > now() - interval '3 days' and pdv.dia(quando) = h and (v_admin or pdv.eu() in (usuario_id, vendedor_id));
-  if not v_admin then return jsonb_build_object('hoje', r); end if;
-  return jsonb_build_object('hoje', r || jsonb_build_object('lucro', (select coalesce(sum(v.total - v.taxa_entrega - (select coalesce(sum(custo * qtd), 0) from pdv.venda_itens where venda_id = v.id)), 0)
+  if not v_admin then return jsonb_build_object('hoje', r, 'vendas', v_ultimas); end if;
+  return jsonb_build_object('vendas', v_ultimas, 'hoje', r || jsonb_build_object('lucro', (select coalesce(sum(v.total - v.taxa_entrega - (select coalesce(sum(custo * qtd), 0) from pdv.venda_itens where venda_id = v.id)), 0)
         from pdv.vendas v where status = 'concluida' and quando > now() - interval '3 days' and pdv.dia(quando) = h)),
     'formas', (select coalesce(jsonb_object_agg(forma, t), '{}') from (select forma, sum(p.valor) - case when forma = 'dinheiro' then (select coalesce(sum(troco), 0) from pdv.vendas where status = 'concluida' and quando > now() - interval '3 days' and pdv.dia(quando) = h) else 0 end t
         from pdv.pagamentos p join pdv.vendas v on v.id = p.venda_id where v.status = 'concluida' and quando > now() - interval '3 days' and pdv.dia(quando) = h group by 1) q),
