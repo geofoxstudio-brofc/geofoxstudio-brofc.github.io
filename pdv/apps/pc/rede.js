@@ -26,7 +26,7 @@ function procurar(ms = 2500) {
     let fechado = false; const fechar = () => { if (fechado) return; fechado = true; clearInterval(t); try { s.close(); } catch {} fim([...achados.values()]); };
     const t = setInterval(manda, 700); setTimeout(fechar, ms);
     s.on('error', fechar);
-    s.on('message', (m, de) => { try { const r = JSON.parse(m); if (r.t !== 'tampinha' || !/^[0-9a-f]{64}$/.test(r.digital)) return; if (!achados.size) setTimeout(fechar, 500); if (!achados.has(r.digital)) achados.set(r.digital, { nome: String(r.nome), ip: de.address, porta: +r.porta, digital: r.digital }); } catch { /* recado de outro programa */ } });
+    s.on('message', (m, de) => { try { const r = JSON.parse(m); if (r.t !== 'tampinha' || !/^[0-9a-f]{64}$/.test(r.digital)) return; if (!achados.size) setTimeout(fechar, 500); const x = achados.get(r.digital); if (!x) achados.set(r.digital, { nome: String(r.nome), ip: de.address, ips: [de.address], porta: +r.porta, digital: r.digital }); else if (!x.ips.includes(de.address)) x.ips.push(de.address); /* cabo e Wi-Fi: nem todo endereço serve */ } catch { /* recado de outro programa */ } });
     s.bind(() => { s.setBroadcast(true); manda(); });
   });
 }
@@ -57,7 +57,7 @@ class Cliente {
     try { return await pedirA(this.d, fn, corpo, limite); } catch { /* tenta achar de novo */ }
     if (Date.now() - this.quando < 10000) return { status: 0, texto: '' };
     this.quando = Date.now();
-    const l = [...(await procurar(1500)), ...(this.d.ips || []).map(ip => ({ ...this.d, ip }))].filter(x => x.digital === this.d.digital && (x.ip !== this.d.ip || x.porta !== this.d.porta));
+    const l = [...(await procurar(1500)).flatMap(x => x.ips.map(ip => ({ ...x, ip }))), ...(this.d.ips || []).map(ip => ({ ...this.d, ip }))].filter(x => x.digital === this.d.digital && (x.ip !== this.d.ip || x.porta !== this.d.porta));
     for (const x of l) try { const r = await pedirA(x, fn, corpo, limite); this.d = { ...this.d, ip: x.ip, porta: x.porta }; this.aoMudar(this.d); return r; } catch { /* próximo */ }
     return { status: 0, texto: '' };
   }

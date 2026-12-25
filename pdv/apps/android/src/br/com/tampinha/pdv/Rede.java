@@ -108,8 +108,12 @@ class Rede {
           s.receive(r);
           JSONObject j = new JSONObject(new String(r.getData(), 0, r.getLength(), "UTF-8"));
           if (!"tampinha".equals(j.optString("t")) || !j.optString("digital").matches("[0-9a-f]{64}")) continue;
-          JSONObject x = new JSONObject().put("nome", j.optString("nome")).put("ip", r.getAddress().getHostAddress()).put("porta", j.getInt("porta")).put("digital", j.getString("digital"));
-          synchronized (achados) { if (!achados.containsKey(j.getString("digital"))) achados.put(j.getString("digital"), x); }
+          String ip = r.getAddress().getHostAddress();
+          synchronized (achados) { // o mesmo PC pode responder por dois endereços (cabo e Wi-Fi), e nem todos servem: ficam os dois
+            JSONObject x = achados.get(j.getString("digital"));
+            if (x == null) achados.put(j.getString("digital"), new JSONObject().put("nome", j.optString("nome")).put("ip", ip).put("ips", new JSONArray().put(ip)).put("porta", j.getInt("porta")).put("digital", j.getString("digital")));
+            else if (!("," + x.getJSONArray("ips").join(",") + ",").contains("\"" + ip + "\"")) x.getJSONArray("ips").put(ip);
+          }
           fim = Math.min(fim, System.currentTimeMillis() + 500);
         } catch (SocketTimeoutException e) { if (!achados.isEmpty()) fim = Math.min(fim, System.currentTimeMillis() + 300); } catch (JSONException e) { /* recado de outro programa */ }
       }
@@ -144,8 +148,9 @@ class Rede {
     try {
       Set<String> l = new LinkedHashSet<String>();
       JSONArray a = procurar(1500), ips = d.getJSONArray("ips");
-      for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("digital").equals(d.getString("digital"))) { d = new JSONObject(d.toString()).put("porta", a.getJSONObject(i).getInt("porta")); l.add(a.getJSONObject(i).getString("ip")); }
+      for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("digital").equals(d.getString("digital"))) { d = new JSONObject(d.toString()).put("porta", a.getJSONObject(i).getInt("porta")).put("ips", a.getJSONObject(i).getJSONArray("ips")); JSONArray n = a.getJSONObject(i).getJSONArray("ips"); for (int k = 0; k < n.length(); k++) l.add(n.getString(k)); }
       for (int i = 0; i < ips.length(); i++) l.add(ips.getString(i));
+      String falhou = destino.getString("ip"); if (l.size() > 1 && l.remove(falhou)) l.add(falhou); // o que acabou de falhar fica por último
       for (String ip : l) try { String r = um(d, ip, fn, corpo, limite); guardar(new JSONObject(d.toString()).put("ip", ip)); return r; } catch (IOException e) { Log.i("Tampinha", fn + " de novo: " + e); /* próximo */ }
     } catch (JSONException e) { /* sem conexão */ }
     return "0\n";
