@@ -61,17 +61,19 @@ function Vigia() { useE(); vigiar(); return null; }
 
 async function comecar() {
   // Uma janela por vez: a mais nova assume e a antiga avisa. Os aplicativos só têm uma janela. Se o navegador demorar, abre assim mesmo.
-  if (!nativo && navigator.locks) await new Promise(ok => setTimeout(ok, 2000) && navigator.locks.request('tampinha-' + (modo() || 'loja'), { steal: true }, () => { ok(); return new Promise(() => {}); }).catch(() => { bloquear(); mudar({ outraAba: true }); }));
+  if (!nativo && navigator.locks) await new Promise(ok => setTimeout(ok, 2000) && navigator.locks.request('tampinha-' + (modo() || 'loja'), { steal: true }, () => { ok(); return new Promise(() => {}); }).catch(e => { ok(); if (e.name === 'AbortError') { bloquear(); mudar({ outraAba: true }); } }));
   mudar({ rota: location.hash.startsWith('#conectar') ? 'inicio' : location.hash.slice(1) || 'inicio' });
   render(html`<${App}/><${Vigia}/>`, document.getElementById('app'));
   try { if (modo() === 'demo') await (await import('./demo.js')).preparar(); await iniciar(); await conectarPorLink(); } catch (e) { console.error(e); mudar({ erroGeral: e.message || String(e) }); }
 }
 comecar();
 
-/** Botão Voltar do Android: fecha a janela aberta, depois volta ao Início. */
+/** Botão Voltar do Android: fecha a janela aberta, sai da subtela e depois volta ao Início. */
 window.tampinhaVoltar = () => {
   const d = [...document.querySelectorAll('dialog[open]')].at(-1);
   if (d) { d.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
+  const v = document.querySelector('[data-voltar]');
+  if (v) { v.click(); return true; }
   if (E.fase === 'aberto' && E.rota !== 'inicio') { ir('inicio'); return true; }
   return false;
 };
