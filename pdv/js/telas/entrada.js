@@ -3,10 +3,10 @@ import { html, useState, useEffect, E, mudar, aviso, tentar, plural, local, nati
 import { Icone, Tampinha, Pessoa, Pin, Campo, Texto, Botao, Leitor } from '../ui.js';
 import { entrar, registrarAparelho, situacao, desconectar, errosPin } from '../sessao.js';
 import { rpc, loja, definirServidor, servidor } from '../nuvem.js';
-import { modo, guardar } from '../banco.js';
+import { modo, guardarModo, guardar } from '../banco.js';
 
 const nomeAparelho = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Celular Android' : 'Computador');
-export function trocarModo(m) { try { m ? localStorage.setItem('pdv_modo', m) : localStorage.removeItem('pdv_modo'); } catch {} location.hash = ''; location.reload(); }
+export function trocarModo(m) { guardarModo(m); location.hash = ''; location.reload(); }
 const Marca = ({ t = 72 }) => html`<div class="marca"><${Tampinha} texto="T" t=${t}/><span>Tampinha</span></div>`;
 const Cena = ({ children, classe = '' }) => html`<main class=${'entrada ' + classe}>${children}</main>`;
 

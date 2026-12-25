@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -135,7 +136,7 @@ class Rede {
   String pedir(String fn, String corpo, int limite) {
     JSONObject d = destino;
     if (d == null || !fn.matches("\\w{1,60}")) return "0\n";
-    try { return um(d, d.getString("ip"), fn, corpo, limite); } catch (IOException e) { /* tenta achar de novo */ } catch (JSONException e) { return "0\n"; }
+    try { return um(d, d.getString("ip"), fn, corpo, limite); } catch (IOException e) { Log.i("Tampinha", fn + ": " + e); /* tenta achar de novo */ } catch (JSONException e) { return "0\n"; }
     synchronized (this) {
       if (System.currentTimeMillis() - procurei < 10000) return "0\n";
       procurei = System.currentTimeMillis();
@@ -145,14 +146,14 @@ class Rede {
       JSONArray a = procurar(1500), ips = d.getJSONArray("ips");
       for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("digital").equals(d.getString("digital"))) { d = new JSONObject(d.toString()).put("porta", a.getJSONObject(i).getInt("porta")); l.add(a.getJSONObject(i).getString("ip")); }
       for (int i = 0; i < ips.length(); i++) l.add(ips.getString(i));
-      for (String ip : l) try { String r = um(d, ip, fn, corpo, limite); guardar(new JSONObject(d.toString()).put("ip", ip)); return r; } catch (IOException e) { /* próximo */ }
+      for (String ip : l) try { String r = um(d, ip, fn, corpo, limite); guardar(new JSONObject(d.toString()).put("ip", ip)); return r; } catch (IOException e) { Log.i("Tampinha", fn + " de novo: " + e); /* próximo */ }
     } catch (JSONException e) { /* sem conexão */ }
     return "0\n";
   }
   private String um(JSONObject d, String ip, String fn, String corpo, int limite) throws IOException, JSONException {
     URL u = new URL("https", ip, d.getInt("porta"), "/rest/v1/rpc/" + fn);
     Network w = wifi();
-    if (w != null) try { return abrir((HttpsURLConnection) w.openConnection(u), d, corpo, limite); } catch (SocketTimeoutException e) { throw e; } catch (IOException e) { /* o PC pode estar na internet compartilhada deste celular */ }
+    if (w != null) try { return abrir((HttpsURLConnection) w.openConnection(u), d, corpo, limite); } catch (SocketTimeoutException e) { throw e; } catch (IOException e) { Log.i("Tampinha", fn + " pelo Wi-Fi: " + e); /* o PC pode estar na internet compartilhada deste celular */ }
     return abrir((HttpsURLConnection) u.openConnection(), d, corpo, limite);
   }
   private String abrir(HttpsURLConnection c, JSONObject d, String corpo, int limite) throws IOException, JSONException {

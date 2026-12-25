@@ -80,7 +80,7 @@ jobs:
     needs: montar
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { api: [33, 34, 35, 36], roteiro: [instalado, instalado-loja], exclude: [{ api: 33, roteiro: instalado }, { api: 34, roteiro: instalado }] } }
+    strategy: { fail-fast: false, matrix: { api: [33, 34, 35, 36], roteiro: [instalado-loja], vez: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

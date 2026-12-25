@@ -51,8 +51,8 @@ function assumir() {
   } catch (e) { recado('bandeja: ' + e.message); }
 }
 const netsh = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'netsh.exe');
-const semAcento = t => t.toLowerCase().replace(/[^\x20-\x7e]/g, '?'); // o netsh escreve os acentos de outro jeito
-const liberado = () => new Promise(r => { if (process.platform !== 'win32') return r(true); execFile(netsh, ['advfirewall', 'firewall', 'show', 'rule', 'name=Tampinha', 'verbose'], { windowsHide: true, encoding: 'latin1' }, (e, t) => r(!e && semAcento(t).includes(semAcento(process.execPath)))); });
+const EU = new RegExp(process.execPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[^\x20-\x7e]/g, '.{1,2}'), 'i'); // o netsh escreve os acentos de outro jeito
+const liberado = () => new Promise(r => { if (process.platform !== 'win32') return r(true); execFile(netsh, ['advfirewall', 'firewall', 'show', 'rule', 'name=Tampinha', 'verbose'], { windowsHide: true, encoding: 'latin1' }, (e, t) => r(!e && EU.test(t))); });
 const LOJA = {
   estado: async () => ({ papel: rede.papel || null, instalada: !!loja?.instalada, erro: falha, liberado: rede.papel === 'servidor' ? await liberado() : null, copia: loja && { pasta: loja.copias, ultima: loja.ultimaCopia, falha: loja.falhaCopia } }),
   procurar: async () => (await procurar()).filter(x => x.digital !== loja?.digital),

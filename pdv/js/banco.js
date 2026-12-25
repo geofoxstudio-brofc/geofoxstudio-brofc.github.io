@@ -1,6 +1,9 @@
 // Guarda tudo no aparelho (IndexedDB). "durability: strict" só confirma depois de
 // gravar no disco: é o que protege o carrinho e a venda numa queda de energia.
-export const modo = () => { try { return localStorage.getItem('pdv_modo'); } catch { return null; } };
+// Nos aplicativos o nome é outro: quem deixou a demonstração aberta na versão 1.0 começa pela loja de verdade.
+const MODO = window.PDV?.local ? 'pdv_modo_pc' : 'pdv_modo';
+export const guardarModo = m => { try { m ? localStorage.setItem(MODO, m) : localStorage.removeItem(MODO); } catch { /* sem isso, só não lembra */ } };
+export const modo = () => { try { return localStorage.getItem(MODO); } catch { return null; } };
 let bd;
 export function abrir() {
   return (bd ??= new Promise((ok, erro) => {
