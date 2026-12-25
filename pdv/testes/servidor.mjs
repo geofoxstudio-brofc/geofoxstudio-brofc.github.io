@@ -120,6 +120,7 @@ await g(adm, 'estoque_mover', { produto_id: fardo, tipo: 'entrada', qtd: 2, cust
 ok('entrada por fardo atualiza custo da unidade', (await rpc('pdv_custos', { p_token: adm.token }))[lata] === 4);
 const antes = await est(lata); await g(adm, 'inventario', { itens: [{ id: lata, contado: 30, visto: antes }] }); ok('inventário', await est(lata) === 30);
 
+await g(adm, 'loja_salvar', { config: { desconto_max: 10 } }); ok('ajustes da loja', true);
 // relatório, importação, backup
 const hj = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
 const rel = await rpc('pdv_relatorio', { p_token: adm.token, p_de: hj, p_ate: hj });

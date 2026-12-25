@@ -1,5 +1,5 @@
 // Componentes visuais usados por todas as telas.
-import { html, useState, useEffect, useRef, useMemo, E, mudar, brl, r2, aviso, numero, CORES } from './base.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, E, mudar, brl, r2, aviso, numero, CORES } from './base.js';
 import icones from './icones.js';
 import { autorizar, consultar } from './sessao.js';
 
@@ -25,7 +25,7 @@ export const Etiqueta = ({ v, classe = '' }) => { const [a, b] = Math.abs(r2(v |
 
 export function Modal({ titulo, aoFechar, children, rodape, classe = '', fixo }) {
   const ref = useRef();
-  useEffect(() => {
+  useLayoutEffect(() => { // na hora, para não perder a primeira tecla
     const d = ref.current;
     d.showModal();
     const foco = d.querySelector('[data-foco]');
@@ -40,9 +40,11 @@ export function Modal({ titulo, aoFechar, children, rodape, classe = '', fixo })
 export const Campo = ({ rotulo, dica, children, classe = '' }) => html`<label class=${'campo ' + classe}><span>${rotulo}</span>${children}${dica && html`<small>${dica}</small>`}</label>`;
 export const Texto = ({ v, mudar: f, ...p }) => html`<input type="text" autocomplete="off" value=${v ?? ''} onInput=${e => f(e.target.value)} ...${p}/>`;
 /** Dinheiro digitado como em maquininha: 1250 vira 12,50. */
+// O cursor vai sempre para o fim: os números entram pela direita, como na maquininha.
+const aoFim = ({ target: t }) => { if (t.selectionStart === t.selectionEnd) t.setSelectionRange(t.value.length, t.value.length); };
 export function Valor({ v, mudar: f, ...p }) {
   const t = v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return html`<input class="valor" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00" value=${t} onFocus=${e => e.target.select()}
+  return html`<input class="valor" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00" value=${t} onFocus=${e => e.target.select()} onBeforeInput=${aoFim}
     onInput=${e => { const n = e.target.value.replace(/\D/g, '').slice(-9); const x = n ? Number(n) / 100 : null; f(x); e.target.value = x === null ? '' : x.toLocaleString('pt-BR', { minimumFractionDigits: 2 }); }} ...${p}/>`;
 }
 /** Quantidade: aceita vírgula. */
@@ -89,7 +91,7 @@ export function Pin({ aoEnviar, botao = 'Entrar', esperando }) {
   const pos = v => { atual.current = v; setPin(v); };
   const tecla = k => { if (esperando) return; if (k === '<') pos(atual.current.slice(0, -1)); else if (k === 'ok') { if (atual.current.length >= 4) { const v = atual.current; pos(''); aoEnviar(v); } } else if (atual.current.length < 6) { const v = atual.current + k; if (v.length === 6) { pos(''); aoEnviar(v); } else pos(v); } };
   const f = useRef(); f.current = tecla;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const g = e => { if (e.ctrlKey || e.metaKey || /SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = /^\d$/.test(e.key) ? e.key : e.key === 'Backspace' ? '<' : e.key === 'Enter' && !/BUTTON/.test(e.target.tagName) ? 'ok' : null; if (k) { e.preventDefault(); f.current(k); } };
     addEventListener('keydown', g); return () => removeEventListener('keydown', g);
   }, []);

@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, useMemo, E, mudar, brl, qtd, norm, r2, soma, aviso, ir, FORMAS, cfg, admin, perguntar, plural, hora } from '../base.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, E, mudar, brl, qtd, norm, r2, soma, aviso, ir, FORMAS, cfg, admin, perguntar, plural, hora } from '../base.js';
 import { Icone, Modal, Campo, Texto, Valor, Quantidade, Busca, Vazio, Etiqueta, Escolha, Leitor, Botao, Pessoa, Selo } from '../ui.js';
 import { estoqueDe, listaClientes, cliente, caixaAtual, usarCaixa, listaPedidos, enfileirar } from '../sessao.js';
 import { atual, contas, adicionar, mudarQtd, mexer, trocar, novo, motivos, liberar, concluir, guardarPedido } from '../carrinho.js';
@@ -29,11 +29,13 @@ export function Vender() {
     if (lista.length === 1 || (lista.length && !/^\d{6,}$/.test(t))) { adicionar(lista[0], m ? Number(m[1].replace(',', '.')) : 1); setBusca(''); }
     else aviso(/^\d+$/.test(t) ? `Código ${t} não cadastrado.` : 'Nenhum produto encontrado.', 'erro');
   };
+  const vistos = useRef([]);
   const pagar = async () => {
     if (!tem) return aviso('Coloque um produto na venda primeiro.', 'alerta');
     if (!caixa) return setPainel('caixa');
-    const l = await liberar(c.op, motivos(c));
+    const lista = motivos(c), l = await liberar(c.op, lista);
     if (l === false) return;
+    vistos.current = lista;
     if (l.autorizacao) await trocar({ ...atual(), autorizacao: l.autorizacao });
     setPainel('pagar');
   };
@@ -45,7 +47,7 @@ export function Vender() {
     // Leitor de código de barras (ou digitação) sem o cursor na busca: leva para a busca.
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.key !== ' ') campo.current?.focus();
   };
-  useEffect(() => { const f = e => atalho.current(e); addEventListener('keydown', f); if (!E.toque) campo.current?.focus(); return () => removeEventListener('keydown', f); }, []);
+  useLayoutEffect(() => { const f = e => atalho.current(e); addEventListener('keydown', f); if (!E.toque) campo.current?.focus(); return () => removeEventListener('keydown', f); }, []);
   const fechar = () => { setPainel(null); if (!E.toque) setTimeout(() => campo.current?.focus(), 30); };
   const pedidos = listaPedidos();
 
@@ -69,7 +71,7 @@ export function Vender() {
     ${painel === 'pedidos' && html`<${Pedidos} pedidos=${pedidos} fechar=${fechar} aoAbrir=${() => { fechar(); }}/>`}
     ${painel === 'guardar' && html`<${Guardar} c=${c} fechar=${fechar} pronto=${() => { fechar(); setAberto(false); }}/>`}
     ${painel === 'caixa' && html`<${EscolherCaixa} fechar=${fechar}/>`}
-    ${painel === 'pagar' && html`<${Pagamento} c=${atual()} fechar=${fechar} pronto=${r => { setPainel(null); setAberto(false); setFeita(r); }}/>`}
+    ${painel === 'pagar' && html`<${Pagamento} vistos=${vistos.current} c=${atual()} fechar=${fechar} pronto=${r => { setPainel(null); setAberto(false); setFeita(r); }}/>`}
     ${feita && html`<${Pronta} v=${feita} fechar=${() => { setFeita(null); fechar(); }}/>`}
   </div>`;
 }
@@ -156,7 +158,7 @@ export function EscolherCaixa({ fechar }) {
 }
 
 const IC = { dinheiro: 'dinheiro', pix: 'pix', debito: 'cartao', credito: 'cartao', fiado: 'fiado' };
-function Pagamento({ c, fechar, pronto }) {
+function Pagamento({ c, vistos, fechar, pronto }) {
   const v = contas(c), inicio = c.troca ? [{ forma: 'troca', valor: c.troca.valor, ref: c.troca.id }] : [];
   const [pags, setPags] = useState(inicio), [forma, setForma] = useState(null), [valor, setValor] = useState(null), [cli, setCli] = useState(false), [indo, setIndo] = useState(false), trava = useRef(false);
   const pago = soma(pags, p => p.valor), falta = r2(v.total - pago), dinheiro = soma(pags.filter(p => p.forma === 'dinheiro' || p.forma === 'troca'), p => p.valor);
@@ -171,14 +173,14 @@ function Pagamento({ c, fechar, pronto }) {
     const l = lista || pags; if (trava.current) return; trava.current = true; setIndo(true);
     try {
       const p = soma(l, x => x.valor), tr = Math.max(0, r2(p - v.total)), at = atual();
-      const lib = await liberar(c.op, motivos(at, soma(l.filter(x => x.forma === 'fiado'), x => x.valor)).filter(m => !at.autorizacao || m.includes('vai dever')));
+      const lib = await liberar(c.op, motivos(at, soma(l.filter(x => x.forma === 'fiado'), x => x.valor)).filter(m => !vistos.includes(m)));
       if (lib === false) return;
       pronto(await concluir(at, l, tr, lib.autorizacao || at.autorizacao));
     } catch (e) { aviso(e.message, 'erro'); } finally { trava.current = false; setIndo(false); }
   };
   const confirmar = e => { e?.preventDefault(); if (forma) { const l = somar(forma, valor ?? falta); if (l && soma(l, x => x.valor) >= v.total) finalizar(l); } else if (pode) finalizar(); };
   const tecla = useRef(); tecla.current = e => { if (E.dialogos.length || cli) return; if (e.key === 'F2') { e.preventDefault(); confirmar(); } else if (!forma && /^[1-5]$/.test(e.key)) escolher(Object.keys(IC)[e.key - 1]); };
-  useEffect(() => { const f = e => tecla.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  useLayoutEffect(() => { const f = e => tecla.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   if (cli) return html`<${EscolherCliente} fechar=${() => setCli(false)} escolher=${async id => { const a = atual().autorizacao; await mexer(x => { x.cliente_id = id; }); if (a) await trocar({ ...atual(), autorizacao: a }); setCli(false); setForma('fiado'); setValor(falta); }}/>`;
   const cl = cliente(atual().cliente_id), sugestoes = [...new Set([falta, ...[5, 10, 20, 50, 100, 200].map(n => Math.ceil(falta / n) * n)])].filter(x => x >= falta).sort((a, b) => a - b).slice(0, 5);
   return html`<${Modal} titulo="Pagamento" classe="pagamento" aoFechar=${fechar}>
@@ -190,7 +192,7 @@ function Pagamento({ c, fechar, pronto }) {
       <button class="botao principal grande largo" disabled=${indo}>${(valor ?? falta) >= falta ? 'Concluir venda' : 'Somar e escolher outra forma'}${E.pc && html` <kbd>F2</kbd>`}</button></form>`}
     ${falta <= 0 && html`<button type="button" data-foco class="botao principal grande largo" disabled=${!pode || indo} onClick=${() => finalizar()}>Concluir venda${E.pc && html` <kbd>F2</kbd>`}</button>`}<//>`;
 }
-function FocoValor(p) { const r = useRef(); useEffect(() => { const i = r.current.querySelector('input'); i.focus(); i.select(); }, []); return html`<div ref=${r}><${Valor} ...${p}/></div>`; }
+function FocoValor(p) { const r = useRef(); useLayoutEffect(() => { const i = r.current.querySelector('input'); i.focus(); i.select(); }, []); return html`<div ref=${r}><${Valor} ...${p}/></div>`; }
 
 function Pronta({ v, fechar }) {
   const tel = cliente(v.cliente_id)?.telefone;

@@ -242,6 +242,7 @@ export async function enfileirar(tipo, dados, { op = uuid(), autorizacao = null,
 let enviando = null;
 /** Envia a fila em ordem. Devolve os itens aceitos, que só saem do aparelho depois disso. */
 function enviarFila() {
+  if (!E.fila.length) return Promise.resolve([]);
   return (enviando ??= (async () => {
     const aceitos = [];
     try {
@@ -264,11 +265,10 @@ function enviarFila() {
         // Mantém o efeito na tela até a sincronização trazer os números oficiais.
         if (!E.sessao) recalcular();
       }
-      enviando = null;
       mudar({});
     }
     return aceitos;
-  })());
+  })().finally(() => { enviando = null; }));
 }
 
 let rodando = null, denovo = false;

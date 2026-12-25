@@ -525,7 +525,7 @@ declare a jsonb; b jsonb;
 begin
   perform pdv.exigir_admin();
   select to_jsonb(l) into a from pdv.loja l;
-  update pdv.loja set nome = coalesce(pdv.limpo(d->>'nome'), nome), config = config || coalesce(d->'config', '{}');
+  update pdv.loja set nome = coalesce(pdv.limpo(d->>'nome'), nome), config = config || coalesce(d->'config', '{}') where id is not null;
   select to_jsonb(l) into b from pdv.loja l;
   perform pdv.registrar('ajustes_alterados', null, 'Ajustes da loja', pdv.mudou(a, b), pdv.mudou(b, a));
   return '{}';

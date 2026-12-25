@@ -1,6 +1,6 @@
 // Peças comuns: estado do aplicativo, formatos brasileiros e pequenas ajudas.
-export { html, render, useState, useEffect, useRef, useMemo, useErrorBoundary } from '../vendor/preact.js';
-import { useState, useEffect } from '../vendor/preact.js';
+export { html, render, useState, useEffect, useLayoutEffect, useRef, useMemo, useErrorBoundary } from '../vendor/preact.js';
+import { useState, useLayoutEffect } from '../vendor/preact.js';
 
 // ---------- estado único do aplicativo
 const ouvintes = new Set();
@@ -20,7 +20,7 @@ export function mudar(p) {
 }
 export function useE() {
   const [, f] = useState(0);
-  useEffect(() => { const g = () => f(n => n + 1); ouvintes.add(g); return () => ouvintes.delete(g); }, []);
+  useLayoutEffect(() => { const g = () => f(n => n + 1); ouvintes.add(g); return () => ouvintes.delete(g); }, []);
   return E;
 }
 for (const [q, k] of [['(min-width: 900px)', 'pc'], ['(pointer: coarse)', 'toque']]) matchMedia(q).addEventListener('change', e => mudar({ [k]: e.matches }));
