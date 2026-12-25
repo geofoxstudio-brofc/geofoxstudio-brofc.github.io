@@ -179,7 +179,7 @@ function Pagamento({ c, vistos, fechar, pronto }) {
     } catch (e) { aviso(e.message, 'erro'); } finally { trava.current = false; setIndo(false); }
   };
   const confirmar = e => { e?.preventDefault(); if (forma) { const l = somar(forma, valor ?? falta); if (l && soma(l, x => x.valor) >= v.total) finalizar(l); } else if (pode) finalizar(); };
-  const tecla = useRef(); tecla.current = e => { if (E.dialogos.length || cli) return; if (e.key === 'F2') { e.preventDefault(); confirmar(); } else if (!forma && /^[1-5]$/.test(e.key)) escolher(Object.keys(IC)[e.key - 1]); };
+  const tecla = useRef(); tecla.current = e => { if (E.dialogos.length || cli) return; if (e.key === 'F2') { e.preventDefault(); confirmar(); } else if (!forma && /^[1-5]$/.test(e.key)) { e.preventDefault(); escolher(Object.keys(IC)[e.key - 1]); } };
   useLayoutEffect(() => { const f = e => tecla.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   if (cli) return html`<${EscolherCliente} fechar=${() => setCli(false)} escolher=${async id => { const a = atual().autorizacao; await mexer(x => { x.cliente_id = id; }); if (a) await trocar({ ...atual(), autorizacao: a }); setCli(false); setForma('fiado'); setValor(falta); }}/>`;
   const cl = cliente(atual().cliente_id), sugestoes = [...new Set([falta, ...[5, 10, 20, 50, 100, 200].map(n => Math.ceil(falta / n) * n)])].filter(x => x >= falta).sort((a, b) => a - b).slice(0, 5);

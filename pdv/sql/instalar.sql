@@ -1051,6 +1051,9 @@ begin
   if not exists (select 1 from pdv.loja) then return; end if;
   insert into pdv.backups (dia, dados) values (pdv.hoje(), pdv.copia(false)) on conflict (dia) do update set dados = excluded.dados, criado_em = now();
   delete from pdv.backups where dia < pdv.hoje() - 7 and not (extract(day from dia) = 1 and dia > pdv.hoje() - 100);
+  -- As cópias nunca passam de uns 120 MB (o plano grátis tem 500 MB); as duas mais novas ficam sempre.
+  delete from pdv.backups b using (select dia, row_number() over (order by dia desc) n, sum(pg_column_size(dados)) over (order by dia desc) t from pdv.backups) x
+    where x.dia = b.dia and x.n > 2 and x.t > 120 * 1048576;
 end $$;
 
 -- Restaura uma cópia num banco vazio. Uso só pelo SQL Editor: select pdv.restaurar(dados) from pdv.backups where dia = '...';
@@ -1153,8 +1156,6 @@ begin
   update pdv.sessoes set encerrada_em = now() where usuario_id = u.id and aparelho_id = a.id and encerrada_em is null;
   insert into pdv.sessoes (token, usuario_id, aparelho_id) values (pdv.segredo(32), u.id, a.id) returning * into s;
   update pdv.aparelhos set visto_em = now() where id = a.id;
-  -- Reserva do backup diário, caso o agendador do banco esteja desligado.
-  if not exists (select 1 from pdv.backups where criado_em > now() - interval '26 hours') then perform pdv.fazer_backup(); end if;
   return jsonb_build_object('token', s.token, 'sessao', s.id, 'usuario', jsonb_build_object('id', u.id, 'nome', u.nome, 'papel', u.papel, 'cor', u.cor, 'foto_id', u.foto_id));
 end $$;
 
@@ -1322,13 +1323,13 @@ begin
 end $$;
 
 create or replace function public.pdv_relatorio(p_token text, p_de date, p_ate date) returns jsonb language plpgsql security definer set search_path = pdv, extensions, public as $$
-declare r jsonb;
+declare r jsonb; z text := (select fuso from pdv.loja);
 begin
   perform pdv.identificar(p_token); perform pdv.exigir_admin();
-  with v as materialized (select * from pdv.vendas where status = 'concluida'
-      and quando >= p_de::timestamp at time zone (select fuso from pdv.loja) and quando < (p_ate + 1)::timestamp at time zone (select fuso from pdv.loja)),
+  with v as materialized (select *, (quando at time zone z)::date dia0 from pdv.vendas where status = 'concluida'
+      and quando >= p_de::timestamp at time zone z and quando < (p_ate + 1)::timestamp at time zone z),
   -- Desconto da venda rateado nos itens; devolução abate da venda original.
-  i as materialized (select it.*, v.quando, v.vendedor_id, v.id vid, x.dev, x.dev_custo,
+  i as materialized (select it.*, v.dia0, v.vendedor_id, v.id vid, x.dev, x.dev_custo,
       it.total * case when v.subtotal > 0 then (v.total - v.taxa_entrega) / v.subtotal else 1 end * (it.qtd - x.dev) / it.qtd valor, it.custo * (it.qtd - x.dev_custo) custo_t
     from v join pdv.venda_itens it on it.venda_id = v.id cross join lateral (select coalesce(sum(di.qtd), 0) dev, coalesce(sum(di.qtd) filter (where d.volta_estoque), 0) dev_custo
       from pdv.devolucao_itens di join pdv.devolucoes d on d.id = di.devolucao_id where di.item_id = it.id) x)
@@ -1337,7 +1338,7 @@ begin
       || (select jsonb_build_object('liquido', round(coalesce(sum(valor), 0), 2), 'custo', round(coalesce(sum(custo_t), 0), 2), 'lucro', round(coalesce(sum(valor - custo_t), 0), 2)) from i)
       || jsonb_build_object('devolucoes', (select coalesce(sum(d.valor), 0) from pdv.devolucoes d where venda_id in (select id from v)),
            'canceladas', (select jsonb_build_object('qtd', count(*), 'total', coalesce(sum(total), 0)) from pdv.vendas where status = 'cancelada' and concluida and pdv.dia(quando) between p_de and p_ate)),
-    'dias', (select coalesce(jsonb_agg(to_jsonb(q) order by dia), '[]') from (select pdv.dia(quando) dia, count(distinct vid) vendas, round(sum(valor), 2) valor, round(sum(valor - custo_t), 2) lucro from i group by 1) q),
+    'dias', (select coalesce(jsonb_agg(to_jsonb(q) order by dia), '[]') from (select dia0 dia, count(distinct vid) vendas, round(sum(valor), 2) valor, round(sum(valor - custo_t), 2) lucro from i group by 1) q),
     'produtos', (select coalesce(jsonb_agg(to_jsonb(q) order by valor desc), '[]') from (select i.nome, sum(qtd - dev) qtd, round(sum(valor), 2) valor, round(sum(custo_t), 2) custo, round(sum(valor - custo_t), 2) lucro from i group by coalesce(produto_id::text, i.nome), i.nome) q),
     'categorias', (select coalesce(jsonb_agg(to_jsonb(q) order by valor desc), '[]') from (select coalesce(c.nome, 'Sem categoria') nome, sum(qtd - dev) qtd, round(sum(valor), 2) valor, round(sum(custo_t), 2) custo, round(sum(valor - custo_t), 2) lucro
       from i left join pdv.produtos p on p.id = i.produto_id left join pdv.categorias c on c.id = p.categoria_id group by 1) q),
@@ -1368,6 +1369,21 @@ begin
   return pdv.copia(true);
 end $$;
 
+-- Reserva do backup diário, caso o agendador do banco esteja desligado. O aplicativo chama depois que alguém entra.
+create or replace function public.pdv_backup_do_dia(p_token text) returns boolean language plpgsql security definer set search_path = pdv, extensions, public as $$
+begin
+  perform pdv.identificar(p_token);
+  if exists (select 1 from pdv.backups where criado_em > now() - interval '26 hours') then return false; end if;
+  perform pdv.fazer_backup();
+  return true;
+end $$;
+
+create or replace function public.pdv_espaco(p_token text) returns bigint language plpgsql security definer set search_path = pdv, extensions, public as $$
+begin
+  perform pdv.identificar(p_token); perform pdv.exigir_admin();
+  return pg_database_size(current_database());
+end $$;
+
 create or replace function public.pdv_backups(p_token text, p_dia date default null) returns jsonb language plpgsql security definer set search_path = pdv, extensions, public as $$
 begin
   perform pdv.identificar(p_token); perform pdv.exigir_admin();
@@ -1389,6 +1405,8 @@ begin
   for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'pdv\_%' loop
     execute format('revoke all on function %s from public', f.sig);
     for r in select rolname from pg_roles where rolname in ('anon', 'authenticated') loop execute format('grant execute on function %s to %I', f.sig, r); end loop;
+    -- Relatório e cópias leem tudo: podem demorar mais que os 3 segundos padrão do Supabase.
+    if f.sig::text ~ 'pdv_(relatorio|exportar|backup|enviar|importar|gravar)' then execute format('alter function %s set statement_timeout = ''60s''', f.sig); end if;
   end loop;
 end $$;
 

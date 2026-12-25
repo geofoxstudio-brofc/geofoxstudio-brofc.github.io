@@ -93,7 +93,7 @@ export async function entrar(usuario, pin) {
   await carregarLocal(s.usuario);
   mudar({ sessao: { token: s.token, id: s.sessao }, eu: s.usuario, fase: 'aberto', custos: {} });
   tocar();
-  sincronizar();
+  sincronizar().then(() => E.online && E.sessao && rpc('pdv_backup_do_dia', { p_token: E.sessao.token }, 90000)).catch(() => {});
 }
 /** PIN do Admin para liberar uma única operação, mesmo sem internet. */
 export async function autorizar(op, usuario, pin) {
@@ -328,6 +328,6 @@ export async function desconectar() {
 }
 /** Lê do servidor telas que só fazem sentido com internet. */
 export async function consultar(fn, args = {}) {
-  try { return await rpc(fn, { p_token: E.sessao?.token, ...args }); } catch (e) { if (e.codigo === 'PDV01' && E.sessao) bloquear(e.message); throw e; }
+  try { return await rpc(fn, { p_token: E.sessao?.token, ...args }, /relatorio|exportar|backup/.test(fn) ? 90000 : 15000); } catch (e) { if (e.codigo === 'PDV01' && E.sessao) bloquear(e.message); throw e; }
 }
 export { SemRede, Recusado };
