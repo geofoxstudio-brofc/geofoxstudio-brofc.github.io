@@ -79,4 +79,4 @@ jobs:
           script: adb install saida/Tampinha-1.0.0.apk && node pdv/testes/instalado.mjs android
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: fotos-android-${{ matrix.api }}, path: fotos/, retention-days: 1 }
+        with: { name: 'fotos-android-${{ matrix.api }}', path: fotos/, retention-days: 1 }
