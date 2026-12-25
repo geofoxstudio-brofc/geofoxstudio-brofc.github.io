@@ -34,7 +34,7 @@ const vai = async r => { await js(`(location.hash = '${r}', 1)`); await espera(5
 const baixado = async re => { for (let i = 0; i < 30; i++) { if (pc) { const a = readdirSync(downloads).filter(x => re.test(x)); if (a.length && statSync(downloads + '/' + a[0]).size > 3000) return a[0]; } else { const l = adb('shell', 'ls -l /sdcard/Download').split('\n').find(x => re.test(x) && Number(x.trim().split(/\s+/)[4]) > 3000); if (l) return l.trim(); } await espera(500); } };
 const naFrente = () => adb('shell', 'dumpsys activity activities').match(/topResumedActivity[^\n]*/g)?.join() || '';
 const tela = async re => { for (let i = 0; i < 20; i++) { if (re.test(naFrente())) return true; await espera(500); } return false; };
-const entrar = async () => { await texto('Quem vai usar?', 60000); await clicar('Ana'); await texto('Digite seu PIN'); await pin('123456'); await ate(`!!document.querySelector('main.tela')`, 30000); };
+const entrar = async () => { await texto('Quem vai usar?', 60000); await clicar('Ana'); await texto('Digite seu PIN'); await pin('246810'); await ate(`!!document.querySelector('main.tela')`, 30000); };
 const vender = async () => { await vai('vender'); await clicar('Todos').catch(() => {}); await ate(`document.querySelectorAll('.produto').length > 3`); };
 
 try {

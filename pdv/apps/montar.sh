@@ -8,6 +8,7 @@ AQUI=$(cd "$(dirname "$0")" && pwd); PDV=$(dirname "$AQUI"); T=${TRABALHO:?}
 VERSAO=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' "$AQUI/android/AndroidManifest.xml")
 mkdir -p "${SAIDA:?}"; mkdir "$T"; mkdir "$T/app"
 (cd "$PDV" && cp -r config.js estilo.css index.html manifest.webmanifest icones js sql vendor "$T/app/")
+[ -z "${CONFIG:-}" ] || cp "$CONFIG" "$T/app/config.js" # servidor da loja já dentro do aplicativo; não vai para o repositório
 cd "$T"
 
 if [ "$1" = apk ]; then

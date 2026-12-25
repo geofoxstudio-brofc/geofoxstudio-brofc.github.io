@@ -15,9 +15,9 @@ export async function preparar() {
   const sql = async () => (await b.exec(await (await fetch(new URL('../sql/instalar.sql', import.meta.url))).text())).at(-1).rows[0].resultado;
   if (pronto && (await b.query('select 1 from pdv.loja')).rows.length) return;
   const codigo = (await sql()).split(': ')[1], { guardar } = await import('./banco.js'), { assinar } = await import('./sessao.js');
-  const a = await rpc('pdv_instalar', { p_codigo: codigo, p_loja: 'Adega Exemplo', p_nome: 'Ana', p_pin: '123456', p_aparelho: 'Este aparelho' });
+  const a = await rpc('pdv_instalar', { p_codigo: codigo, p_loja: 'Adega Exemplo', p_nome: 'Ana', p_pin: '246810', p_aparelho: 'Este aparelho' });
   await guardar('aparelho', { token: a.token, id: a.id, numero: a.numero, nome: a.nome });
-  const s = await rpc('pdv_entrar', { p_aparelho: a.token, p_usuario: a.usuario_id, p_pin: '123456' }), g = (t, d) => rpc('pdv_gravar', { p_token: s.token, p_op: uuid(), p_tipo: t, p_dados: d });
+  const s = await rpc('pdv_entrar', { p_aparelho: a.token, p_usuario: a.usuario_id, p_pin: '246810' }), g = (t, d) => rpc('pdv_gravar', { p_token: s.token, p_op: uuid(), p_tipo: t, p_dados: d });
   const bruno = (await g('usuario_salvar', { nome: 'Bruno', papel: 'vendedor', pin: '1234', cor: '#C2311E' })).id;
   await g('loja_salvar', { nome: 'Adega Exemplo', config: { taxa_entrega: 8, limite_fiado: 100 } });
   const cat = {}; for (const [n, c] of [['Cervejas', '#D97A00'], ['Refrigerantes', '#C2311E'], ['Destilados', '#6B4B2A'], ['Doses', '#7A3E9D'], ['Salgados', '#7D7F00'], ['Doces', '#B3446C'], ['Outros', '#4B5A63']]) cat[n] = (await g('categoria_salvar', { nome: n, cor: c })).id;

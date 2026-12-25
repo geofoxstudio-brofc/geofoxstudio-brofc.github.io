@@ -65,12 +65,13 @@ export async function atualizarPerfis() {
 
 // ---------- entrada por PIN
 let errosLocais = 0, travadoAte = 0;
+/** Mensagem para PIN errado ou espera, igual ao entrar e ao conectar um aparelho novo. */
+export const errosPin = r => (r.erro === 'espera' ? `Muitas tentativas. Espere ${r.segundos > 90 ? Math.ceil(r.segundos / 60) + ' minutos' : r.segundos + ' segundos'}.` : r.restam > 0 ? `PIN incorreto. Restam ${r.restam} tentativas.` : 'PIN incorreto. Entrada travada por 1 minuto.');
 async function obterSessao(usuario, pin) {
   if (Date.now() < travadoAte) throw new Error(`Muitas tentativas. Espere ${Math.ceil((travadoAte - Date.now()) / 1000)} segundos.`);
   try {
     const r = await rpc('pdv_entrar', { p_aparelho: E.aparelho.token, p_usuario: usuario, p_pin: pin }, 8000);
-    if (r.erro === 'pin') throw new Error(r.restam > 0 ? `PIN incorreto. Restam ${r.restam} tentativas.` : 'PIN incorreto. Entrada travada por 1 minuto.');
-    if (r.erro === 'espera') throw new Error(`Muitas tentativas. Espere ${r.segundos > 90 ? Math.ceil(r.segundos / 60) + ' minutos' : r.segundos + ' segundos'}.`);
+    if (r.erro === 'pin' || r.erro === 'espera') throw new Error(errosPin(r));
     if (r.erro === 'removido') { mudar({ removido: true }); throw new Error('Este aparelho foi desconectado pelo Admin.'); }
     if (r.erro) throw new Error('Este usuário não está mais ativo.');
     await trancar(usuario, pin, r);

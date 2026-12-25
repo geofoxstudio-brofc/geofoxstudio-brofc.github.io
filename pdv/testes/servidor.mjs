@@ -28,6 +28,17 @@ const autoriza = op => ({ sessao: adm.sessao, assinatura: hmac('autorizo:' + op,
 const bru = (await g(adm, 'usuario_salvar', { nome: 'Bruno', papel: 'vendedor', pin: '1357' })).id;
 const conv = await g(adm, 'convite_criar', {});
 const cel = await rpc('pdv_conectar', { p_codigo: conv.codigo, p_aparelho: 'Celular' });
+await falha('PIN em sequência', g(adm, 'usuario_salvar', { nome: 'Rui', papel: 'admin', pin: '123456' }), /fácil demais/);
+{ // aparelho novo só com o PIN do Admin
+  const c = p => rpc('pdv_conectar_pin', { p_pin: p, p_aparelho: 'Celular novo' }), a = await c('246810');
+  ok('conecta com o PIN do Admin', a.token && (await rpc('pdv_perfis', { p_aparelho: a.token })).usuarios.length === 2);
+  ok('PIN do vendedor não conecta', (await c('1357')).erro === 'pin');
+  ok('PIN vazio não conecta', (await c(null)).erro === 'pin');
+  for (let i = 0; i < 2; i++) await c('999999');
+  ok('quinto erro', (await c('999999')).restam === 0);
+  const e = await c('246810'); ok('trava até com o PIN certo', e.erro === 'espera' && e.segundos > 30 && !e.token);
+  ok('sem travar quem já usa', (await rpc('pdv_entrar', { p_aparelho: a.token, p_usuario: pc.usuario_id, p_pin: '246810' })).token);
+}
 await falha('código só vale uma vez', rpc('pdv_conectar', { p_codigo: conv.codigo, p_aparelho: 'x' }), /incorreto/);
 const ven = await rpc('pdv_entrar', { p_aparelho: cel.token, p_usuario: bru, p_pin: '1357' });
 ok('perfis exigem aparelho', (await rpc('pdv_perfis', { p_aparelho: 'nada' })).erro === 'removido');

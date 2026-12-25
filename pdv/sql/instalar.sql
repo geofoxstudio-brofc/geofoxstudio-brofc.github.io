@@ -24,6 +24,8 @@ create table if not exists pdv.loja (
   config jsonb not null default '{}',
   instalada_em timestamptz not null default now()
 );
+-- Tentativas erradas ao conectar um aparelho novo com o PIN do Admin.
+alter table pdv.loja add column if not exists erros int not null default 0, add column if not exists bloqueado_ate timestamptz;
 
 create table if not exists pdv.codigos (
   codigo_hash text primary key,
@@ -413,6 +415,7 @@ create or replace function pdv.conferir_pin(p_pin text, p_papel text) returns vo
 begin
   if p_pin !~ '^\d{4,6}$' then perform pdv.erro('O PIN precisa ter de 4 a 6 números.'); end if;
   if p_papel = 'admin' and length(p_pin) < 6 then perform pdv.erro('O PIN do Admin precisa ter 6 números.'); end if;
+  if p_papel = 'admin' and (position(p_pin in '01234567890') > 0 or position(p_pin in '09876543210') > 0) then perform pdv.erro('Esse PIN é fácil demais para o Admin. Evite números em sequência.'); end if;
   if p_pin ~ '^(\d)\1+$' then perform pdv.erro('Escolha um PIN que não seja o mesmo número repetido.'); end if;
 end $$;
 
@@ -1123,6 +1126,27 @@ begin
   end if;
   a := pdv.novo_aparelho(p_aparelho);
   perform set_config('pdv.aparelho', a->>'id', true);
+  perform pdv.registrar('aparelho_conectado', (a->>'id')::uuid, a->>'nome');
+  return a;
+end $$;
+
+-- Aparelho novo com o PIN de um Admin, sem código. Errou 5 vezes, espera: 1 minuto, 2, 4... até 1 hora. Isso não trava quem já usa o sistema.
+create or replace function public.pdv_conectar_pin(p_pin text, p_aparelho text) returns jsonb
+language plpgsql security definer set search_path = pdv, extensions, public as $$
+declare l pdv.loja; u pdv.usuarios; a jsonb;
+begin
+  select * into l from pdv.loja for update;
+  if not found then perform pdv.erro('A loja ainda não foi criada.'); end if;
+  if l.bloqueado_ate > now() then return jsonb_build_object('erro', 'espera', 'segundos', ceil(extract(epoch from l.bloqueado_ate - now()))); end if;
+  select * into u from pdv.usuarios where papel = 'admin' and ativo and pin_hash is not null and crypt(coalesce(p_pin, ''), pin_hash) = pin_hash limit 1;
+  if not found then
+    update pdv.loja set erros = l.erros + 1, bloqueado_ate = case when l.erros + 1 >= 5 then now() + least(interval '1 hour', interval '1 minute' * power(2, least(l.erros + 1 - 5, 10))) end where id = l.id;
+    if l.erros + 1 >= 5 then perform pdv.registrar('pin_errado', null, format('%s tentativas erradas ao conectar um aparelho novo', l.erros + 1), null, null, true); end if;
+    return jsonb_build_object('erro', 'pin', 'restam', greatest(0, 4 - l.erros));
+  end if;
+  update pdv.loja set erros = 0, bloqueado_ate = null where id = l.id;
+  a := pdv.novo_aparelho(p_aparelho);
+  perform set_config('pdv.usuario', u.id::text, true), set_config('pdv.aparelho', a->>'id', true);
   perform pdv.registrar('aparelho_conectado', (a->>'id')::uuid, a->>'nome');
   return a;
 end $$;
