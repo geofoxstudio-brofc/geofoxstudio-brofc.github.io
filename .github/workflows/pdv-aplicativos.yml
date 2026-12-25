@@ -1,0 +1,50 @@
+# Temporário: usa o Sistema-Disk num Android de verdade. Só roda neste ramo; nada é publicado.
+name: Sistema-Disk, teste dos aplicativos
+on:
+  push:
+    branches: [claude/happy-knuth-pe2j1i]
+    paths: ['.github/workflows/pdv-aplicativos.yml']
+permissions: { contents: read }
+jobs:
+  montar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends aapt zipalign apksigner dalvik-exchange libandroid-23-java openjdk-17-jdk-headless
+          keytool -genkeypair -keystore teste.jks -storetype PKCS12 -storepass teste123 -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=Teste
+      - env: { SENHA: teste123 }
+        run: |
+          export SAIDA=$PWD/saida CHAVE=$PWD/teste.jks ANDROID_JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
+          TRABALHO=$PWD/t bash pdv/apps/montar.sh apk; ls -la saida
+      - uses: actions/upload-artifact@v4
+        with: { name: instalador-apk, path: saida/, retention-days: 1, compression-level: 0 }
+  android:
+    needs: montar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { api: [30, 33, 34, 35, 36] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: instalador-apk, path: saida }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: adb shell settings put global hide_error_dialogs 1 && adb shell wm size 720x1650 && adb shell wm density 320 && sleep 60 && adb install saida/Sistema-Disk-*.apk && sleep 8 && node pdv/testes/instalado-menu.mjs android
+      - if: always()
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick > /dev/null
+          for f in fotos/*.png; do echo "FOTO $(basename $f .png)"; convert "$f" -resize 330x -quality 45 jpg:- | base64 -w 4000; echo FIM; done
