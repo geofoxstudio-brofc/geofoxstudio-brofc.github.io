@@ -80,7 +80,7 @@ jobs:
     needs: montar-apk
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { api: [35, 36], vez: [1, 2, 3, 4, 5], exclude: [{ api: 36 }] } }
+    strategy: { fail-fast: false, matrix: { api: [35, 36], vez: [1, 2, 3, 4], exclude: [{ api: 36, vez: 2 }, { api: 36, vez: 3 }, { api: 36, vez: 4 }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -99,7 +99,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
-          script: adb install saida/Tampinha-1.0.0.apk && node pdv/testes/instalado.mjs android
+          script: adb shell settings put global hide_error_dialogs 1 && sleep 60 && adb install saida/Tampinha-1.0.0.apk && sleep 10 && node pdv/testes/instalado.mjs android
       - if: always()
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick > /dev/null
