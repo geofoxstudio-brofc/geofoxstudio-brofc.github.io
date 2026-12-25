@@ -25,6 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: 'instalador-apk', path: saida/, retention-days: 1, compression-level: 0 }
   montar-exe:
+    if: contains(github.event.head_commit.message, 'Windows')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -79,7 +80,7 @@ jobs:
     needs: montar-apk
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { api: [35, 36], vez: [1, 2, 3], exclude: [{ api: 36, vez: 2 }, { api: 36, vez: 3 }] } }
+    strategy: { fail-fast: false, matrix: { api: [35, 36], vez: [1, 2, 3, 4, 5], exclude: [{ api: 36 }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
