@@ -39,6 +39,7 @@ function Aberto() {
     <nav class="inferior" aria-label="Menu">${baixo.map(k => html`<${Item} key=${k} k=${k}/>`)}<button type="button" class=${!baixo.includes(rota) ? 'ativo' : ''} onClick=${() => setMais(true)}><${Icone} n="menu"/><span>Mais</span>${lista.some(k => !baixo.includes(k) && marca(k)) && html`<b class="conta">!</b>`}</button></nav>
     ${mais && html`<${Modal} titulo="Mais" aoFechar=${() => setMais(false)}><nav class="grade-menu">${lista.filter(k => !baixo.includes(k)).map(k => html`<${Item} key=${k} k=${k} fechar=${() => setMais(false)}/>`)}</nav><button type="button" class="botao largo" onClick=${() => { setMais(false); sair(); }}><${Icone} n="trocar"/><span>Trocar usuário</span></button><//>`}</div>`;
 }
+/** Se uma tela der erro, mostra como continuar em vez de deixar tudo parado. */
 function Protegida({ children }) {
   const [erro, limpar] = useErrorBoundary(e => console.error(e));
   return erro ? html`<${Vazio} icone="alerta" titulo="Esta tela teve um problema" texto="Seus dados estão guardados. Abra de novo para continuar."><${Botao} tipo="principal" onClick=${limpar}>Abrir de novo<//><//>` : children;
@@ -47,18 +48,20 @@ function App() {
   useE();
   return html`${E.outraAba ? html`<main class="entrada boas"><div class="cartao"><h1>O sistema está aberto em outra janela</h1><p>Para não misturar vendas, use uma janela por aparelho.</p><${Botao} tipo="principal largo" onClick=${() => location.reload()}>Usar nesta janela<//></div></main>`
     : E.erroGeral ? html`<main class="entrada boas"><div class="cartao"><h1>Não consegui abrir</h1><p>${E.erroGeral}</p><${Botao} tipo="principal largo" onClick=${() => location.reload()}>Tentar de novo<//></div></main>`
-    : { carregando: html`<main class="entrada boas"><${Logo} t="120"/><p role="status">${modo() === 'demo' ? 'Preparando a demonstração…' : 'Abrindo…'}</p></main>`, perfis: html`<${Perfis}/>`, aberto: html`<${Aberto}/>` }[E.fase] || html`<${BoasVindas}/>`}<${Perguntas}/><${Avisos}/>`;
+    : { carregando: html`<main class="entrada boas"><${Logo} t="120"/><p role="status">${modo() === 'demo' ? 'Preparando a demonstração…' : 'Abrindo…'}</p></main>`, perfis: html`<${Protegida} key="perfis"><${Perfis}/><//>`, aberto: E.eu && html`<${Protegida} key="aberto"><${Aberto}/><//>` }[E.fase] || html`<${BoasVindas}/>`}<${Perguntas}/><${Avisos}/>`;
 }
 
 // Link de conexão com o aplicativo já aberto: começa de novo, já com o link.
 addEventListener('hashchange', () => { if (location.hash.startsWith('#conectar=')) location.reload(); else mudar({ rota: location.hash.slice(1) || 'inicio' }); });
+// Segurar o dedo não abre menu nem seleciona, a não ser onde se escreve.
+addEventListener('contextmenu', e => { if (E.toque && !e.target.closest?.('input, textarea, .codigo')) e.preventDefault(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); mudar({ instalar: e }); });
 // Ao entrar: volta para a venda em andamento e faz a cópia do dia, se estiver ligada.
 let antes;
 const vigiar = () => {
   if (E.eu?.id === antes) return; antes = E.eu?.id; if (!E.eu) return;
   if (E.carrinho?.itens.length) { ir('vender'); aviso('Venda em andamento recuperada'); }
-  if (admin()) setTimeout(async () => { if (E.online && admin() && (local ? !E.servidorAqui && (await kv('copia_auto')) !== false && Date.now() - ((await kv('copia_em')) || 0) > 3 * 36e5 : (await kv('copia_auto')) && (await kv('ultima_copia')) !== iso())) copiaCompleta(true).catch(() => {}); }, 8000);
+  if (admin() && modo() !== 'demo') setTimeout(async () => { if (E.online && admin() && (local ? !E.servidorAqui && (await kv('copia_auto')) !== false && Date.now() - ((await kv('copia_em')) || 0) > 3 * 36e5 : (await kv('copia_auto')) && (await kv('ultima_copia')) !== iso())) copiaCompleta(true).catch(() => {}); }, 8000);
 };
 function Vigia() { useE(); vigiar(); return null; }
 

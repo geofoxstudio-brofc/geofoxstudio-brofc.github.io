@@ -1,6 +1,6 @@
 {
   "name": "Sistema-Disk", "short_name": "Sistema-Disk", "description": "Vendas, caixa, estoque e fiado no PC e no celular.",
-  "lang": "pt-BR", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#0F3B2E", "theme_color": "#0F3B2E",
+  "lang": "pt-BR", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#FFFFFF", "theme_color": "#FFFFFF",
   "icons": [
     { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png" },

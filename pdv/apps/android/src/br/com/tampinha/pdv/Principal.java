@@ -58,12 +58,13 @@ public class Principal extends Activity {
     super.onCreate(b);
     rede = new Rede(this);
     if (getResources().getConfiguration().smallestScreenWidthDp < 600) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
+    getWindow().getDecorView().setSystemUiVisibility(0x2000 | 0x10); // relógio e botões do Android escuros, sobre o fundo branco
     montar();
   }
 
   private void montar() {
     tela = new WebView(this);
-    tela.setBackgroundColor(0xFF0F3B2E);
+    tela.setBackgroundColor(0xFFFFFFFF);
     setContentView(tela);
     WebSettings s = tela.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false);

@@ -14,13 +14,9 @@ export const E = {
   produtos: new Map(), clientes: new Map(), categorias: [], caixas: [], pedidos: [], contas: null, custos: {}, fotos: new Map(),
   fila: [], enviados: [], caixaId: null, seq: 0, carrinho: null, avisos: [], dialogos: [],
 };
-let marcado = false;
-export function mudar(p) {
-  Object.assign(E, p);
-  if (marcado) return;
-  marcado = true;
-  queueMicrotask(() => { marcado = false; ouvintes.forEach(f => f()); });
-}
+// Avisa na hora: assim tudo que mudou junto é desenhado de uma vez, de fora para dentro. Se o aviso esperasse, uma janela
+// que está fechando seria redesenhada depois de a pessoa sair (E.eu vazio), daria erro e a tela ficaria presa.
+export function mudar(p) { Object.assign(E, p); ouvintes.forEach(f => f()); }
 export function useE() {
   const [, f] = useState(0);
   useLayoutEffect(() => { const g = () => f(n => n + 1); ouvintes.add(g); return () => ouvintes.delete(g); }, []);

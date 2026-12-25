@@ -1,30 +1,82 @@
-# Temporário: usa o Sistema-Disk num Android de verdade. Só roda neste ramo; nada é publicado.
+# Temporário: instala e usa o Sistema-Disk num Windows e num Android de verdade. Só roda neste ramo; nada é publicado.
 name: Sistema-Disk, teste dos aplicativos
 on:
   push:
     branches: [claude/happy-knuth-pe2j1i]
     paths: ['.github/workflows/pdv-aplicativos.yml']
 permissions: { contents: read }
+env: { ELECTRON: 45.8.2, PG: 17.12.0-beta.19 }
 jobs:
   montar:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { tipo: [apk, exe] } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends aapt zipalign apksigner dalvik-exchange libandroid-23-java openjdk-17-jdk-headless
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends aapt zipalign apksigner dalvik-exchange nsis libandroid-23-java openjdk-17-jdk-headless
+          mkdir -p ferr/vc && cd ferr && npm init -y > /dev/null && npm i --silent --ignore-scripts resedit postgres@3.4.7
+          npm pack --silent @embedded-postgres/windows-x64@$PG && tar xzf embedded-postgres-windows-x64-*.tgz
+          pip download -q --no-deps --platform win_amd64 --only-binary=:all: --python-version 3.13 -d vcw msvc-runtime==14.51.36231 && unzip -qjo vcw/*.whl '*/data/Scripts/*140*.dll' -d vc
+          curl -sSLO https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-win32-x64.zip
+          curl -sSL https://github.com/electron/electron/releases/download/v$ELECTRON/SHASUMS256.txt | grep " \*electron-v$ELECTRON-win32-x64.zip" | sha256sum -c
           keytool -genkeypair -keystore teste.jks -storetype PKCS12 -storepass teste123 -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=Teste
-      - env: { SENHA: teste123 }
+      - env: { SENHA: teste123, RAPIDO: 1 }
         run: |
-          export SAIDA=$PWD/saida CHAVE=$PWD/teste.jks ANDROID_JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
-          TRABALHO=$PWD/t bash pdv/apps/montar.sh apk; ls -la saida
+          F=$PWD/ferr; export SAIDA=$PWD/saida CHAVE=$F/teste.jks ANDROID_JAR=/usr/lib/android-sdk/platforms/android-23/android.jar ELECTRON_WIN=$F/electron-v$ELECTRON-win32-x64.zip RESEDIT=$F/node_modules PG_WIN=$F/package/native VC=$F/vc PG_NPM=$F/node_modules
+          git worktree add -q velho 79d1aef # a versão 1.2.0, para testar a atualização
+          TRABALHO=$PWD/t bash pdv/apps/montar.sh ${{ matrix.tipo }} & TRABALHO=$PWD/t2 bash velho/pdv/apps/montar.sh ${{ matrix.tipo }}; wait; ls -la saida; test $(ls saida | wc -l) = 2
       - uses: actions/upload-artifact@v4
-        with: { name: instalador-apk, path: saida/, retention-days: 1, compression-level: 0 }
+        with: { name: 'instalador-${{ matrix.tipo }}', path: saida/, retention-days: 1, compression-level: 0 }
+  windows:
+    needs: montar
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { caso: [loja, demo] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: instalador-exe, path: saida }
+      - shell: pwsh
+        run: |
+          $i = (Get-ChildItem saida\Sistema-Disk-1.3*.exe).FullName; $vi = (Get-ChildItem saida\Sistema-Disk-1.2*.exe).FullName; $d = "$env:LOCALAPPDATA\Programs\Sistema-Disk"; $p = "$d\Sistema-Disk.exe"; $erro = 0; $b = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $b | Out-Null
+          function Mata { taskkill /F /IM Sistema-Disk.exe 2>$null | Out-Null; Start-Sleep 1; taskkill /F /IM postgres.exe 2>$null | Out-Null; Start-Sleep 2 }
+          $env:FOTOS = "fotos/${{ matrix.caso }}"
+          if ('${{ matrix.caso }}' -eq 'loja') {
+            Start-Process -Wait $vi -ArgumentList '/S'
+            (Get-Item $p).VersionInfo | Format-List ProductName, FileVersion
+            Get-ChildItem "$d\resources\app\pg\bin\*140*.dll" | Get-AuthenticodeSignature | ForEach-Object { "peca da Microsoft: $(Split-Path -Leaf $_.Path) $($_.Status) $($_.SignerCertificate.Subject.Split(',')[0])" }
+            "regra no Windows: $((netsh advfirewall firewall show rule name=Sistema-Disk verbose | Select-String 'Sistema-Disk.exe|LocalSubnet|Allow') -join ' ')"
+            node pdv/testes/instalado-loja.mjs pc $p $b; $erro += $LASTEXITCODE
+            Start-Process $p; Start-Sleep 12
+            "abre com o Windows: $((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).'Sistema-Disk')"
+            Start-Process -Wait $i -ArgumentList '/S'; "atualiza por cima: $(Test-Path $p) agora $((Get-Item $p).VersionInfo.FileVersion)   banco fechado: $(-not (Get-Process postgres -ErrorAction SilentlyContinue))"
+            Get-Content "$env:APPDATA\Sistema-Disk\loja\banco.log" -Tail 3
+            $env:REABRIR = 1; $env:FOTOS = 'fotos/volta'; node pdv/testes/instalado-loja.mjs pc $p $b; $erro += $LASTEXITCODE; $env:REABRIR = ''; Mata
+            Start-Process $p -ArgumentList '--escondido'; Start-Sleep 90
+            "copias: $((Get-ChildItem "$([Environment]::GetFolderPath('MyDocuments'))\Sistema-Disk - c*\*") | ForEach-Object { "$($_.Name) $($_.Length)" })"; Start-Sleep 45
+            "copias depois de 2 minutos: $((Get-ChildItem "$([Environment]::GetFolderPath('MyDocuments'))\Sistema-Disk - c*\*") | ForEach-Object { "$($_.Name) $($_.Length)" })"
+            Start-Process -Wait "$d\Desinstalar.exe" -ArgumentList '/S'; Start-Sleep 12
+            "desinstalou: $(-not (Test-Path $p))   dados guardados: $(Test-Path "$env:APPDATA\Sistema-Disk\loja\banco\PG_VERSION")   regra retirada: $(-not ((netsh advfirewall firewall show rule name=Sistema-Disk) -match 'Sistema-Disk'))"
+          }
+          if ('${{ matrix.caso }}' -eq 'demo') { Start-Process -Wait $i -ArgumentList '/S'; $env:TAMPINHA_DADOS = "$env:TEMP\demo"; node pdv/testes/instalado.mjs pc $p $b; $erro += $LASTEXITCODE; Get-Content "$env:TEMP\demo\loja.log" -Tail 8; Mata }
+          exit $erro
+      - if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem fotos\*\*.png | ForEach-Object {
+            $b = [Drawing.Image]::FromFile($_.FullName); $m = New-Object Drawing.Bitmap $b, 760, ([int](760 * $b.Height / $b.Width)); $o = New-Object IO.MemoryStream; $m.Save($o, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "FOTO $($_.Directory.Name)-$($_.BaseName)"; [Convert]::ToBase64String($o.ToArray()) -split '(.{4000})' | Where-Object { $_ }; "FIM"
+          }
   android:
     needs: montar
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { api: [30, 33, 34, 35, 36] } }
+    strategy: { fail-fast: false, matrix: { api: [33, 34, 35, 36], roteiro: [instalado-menu], include: [{ api: 35, roteiro: instalado }, { api: 35, roteiro: instalado-loja }, { api: 36, roteiro: instalado-loja }, { api: 34, roteiro: instalado-qr }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,6 +86,9 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick > /dev/null
+          mkdir ferr && cd ferr && npm init -y > /dev/null && npm i --silent --ignore-scripts postgres@3.4.7 && npm pack --silent @embedded-postgres/linux-x64@$PG && tar xzf embedded-postgres-*.tgz && cd package && node scripts/hydrate-symlinks.js; chmod +x native/bin/*; ls native/bin
+          echo "NODE_PATH=$GITHUB_WORKSPACE/ferr/node_modules" >> $GITHUB_ENV; echo "SERVIR=$GITHUB_WORKSPACE/ferr/dados $GITHUB_WORKSPACE/ferr/package/native" >> $GITHUB_ENV
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -42,8 +97,8 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: adb shell settings put global hide_error_dialogs 1 && adb shell wm size 720x1650 && adb shell wm density 320 && sleep 60 && adb install saida/Sistema-Disk-*.apk && sleep 8 && node pdv/testes/instalado-menu.mjs android
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
+          script: adb shell settings put global hide_error_dialogs 1 && sleep 60 && adb shell wm size 720x1650 && adb shell wm density 320 && adb install saida/Sistema-Disk-1.2.0.apk && adb install -r saida/Sistema-Disk-1.3.0.apk && sleep 10 && node pdv/testes/${{ matrix.roteiro }}.mjs android
       - if: always()
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick > /dev/null

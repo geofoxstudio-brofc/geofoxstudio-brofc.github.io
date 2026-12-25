@@ -110,7 +110,7 @@ async function abrir() {
 
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   janela = new BrowserWindow({
-    width: Math.min(1366, width), height: Math.min(800, height), minWidth: 360, minHeight: 480, show: false, backgroundColor: '#0F3B2E', title: 'Sistema-Disk', icon: path.join(__dirname, 'icone.ico'),
+    width: Math.min(1366, width), height: Math.min(800, height), minWidth: 360, minHeight: 480, show: false, backgroundColor: '#FFFFFF', title: 'Sistema-Disk', icon: path.join(__dirname, 'icone.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   });
   janela.removeMenu();

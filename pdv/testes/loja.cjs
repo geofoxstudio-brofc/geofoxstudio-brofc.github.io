@@ -39,6 +39,7 @@ let n = 0; const ok = (nome, c) => { assert.ok(c, nome); n++; console.log('  ok'
     await cel.goto(link); await cel.getByText('Quem vai usar?').waitFor(); await bt(cel, 'Bruno').click(); await pin(cel, '1357'); await bt(cel, 'Entrar').click(); await cel.getByRole('heading', { name: /Bruno/ }).waitFor(); ok('celular conecta pelo link e vendedor entra', true);
     await vai(cel, 'produtos'); await cel.getByText('Cerveja lata', { exact: true }).waitFor(); ok('vendedor não vê custo nem margem', !/Margem|Custo/.test(await cel.locator('.tela').innerText()));
     await bt(cel, 'Mais').click(); ok('vendedor não tem estoque, contas, relatórios nem conectar dispositivos', !/Estoque|Contas|Relatórios|Conectar/.test(await cel.locator('dialog').innerText())); await cel.keyboard.press('Escape');
+    await bt(cel, 'Mais').click(); await cel.locator('dialog').getByRole('button', { name: 'Trocar usuário' }).click(); await cel.getByText('Quem vai usar?').waitFor(); ok('Trocar usuário pelo Mais, no celular', !(await cel.locator('dialog').count())); await bt(cel, 'Bruno').click(); await pin(cel, '1357'); await bt(cel, 'Entrar').click().catch(() => {}); await cel.locator('main.tela').waitFor();
     ok('dados do celular sem custo', !JSON.stringify(await no(cel, 'async (x, s, E) => [[...E.produtos.values()], E.custos]')).includes('custo'));
 
     // --- venda no PC com leitor de código e atalhos
