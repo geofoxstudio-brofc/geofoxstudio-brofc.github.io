@@ -10,13 +10,13 @@ Tudo fica guardado no PC da loja. Não precisa de internet, de conta nem de mens
 4. O Sistema-Disk abre sozinho. Preencha o nome da loja, o seu nome e um PIN de 6 números.
 5. Aparece um **código de emergência**. Tire uma foto: ele troca o PIN do Admin se você esquecer.
 
-Depois, em **Ajustes**: em **Pessoas**, cadastre os vendedores, cada um com o próprio PIN. Em **Importar planilha**, traga produtos e clientes do Nex em CSV.
+Depois, em **Ajustes**: em **Pessoas**, cadastre os vendedores. Eles entram só tocando no nome; para pedir PIN de alguém, ligue **Pedir PIN para entrar**. Em **Importar planilha**, traga produtos e clientes do Nex em CSV.
 
 ## 2. Em cada celular (Android 8 ou mais novo)
 
 1. Mande o arquivo **Sistema-Disk-1.4.0.apk** para o celular (WhatsApp, Google Drive ou cabo) e toque nele. Permita a instalação. Se o Play Protect avisar que não conhece o aplicativo, escolha **Instalar assim mesmo**.
 2. Com o celular no Wi-Fi da loja, abra o Sistema-Disk. Ele acha a loja sozinho.
-3. Digite o PIN do Admin uma vez. Dali em diante cada um entra com o próprio PIN.
+3. Digite o PIN do Admin uma vez. Dali em diante cada um entra tocando no próprio nome, e o Admin com o PIN.
 
 **Não achou a loja? Use o QR Code:**
 

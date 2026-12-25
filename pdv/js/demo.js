@@ -12,13 +12,19 @@ export async function rpc(fn, corpo) {
 }
 export async function preparar() {
   const b = await abrir(), pronto = (await b.query("select to_regclass('pdv.loja') is not null as t")).rows[0].t;
-  const sql = async () => (await b.exec(await (await fetch(new URL('../sql/instalar.sql', import.meta.url))).text())).at(-1).rows[0].resultado;
-  if (pronto && (await b.query('select 1 from pdv.loja')).rows.length) return;
+  const texto = await (await fetch(new URL('../sql/instalar.sql', import.meta.url))).text(), marca = 'demo ' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  const sql = async () => { const r = (await b.exec(texto)).at(-1).rows[0].resultado; await b.exec(`comment on schema pdv is '${marca}'`); return r; };
+  if (pronto && (await b.query('select 1 from pdv.loja')).rows.length) { // demonstração de uma versão anterior: atualiza o banco e mantém o que foi feito nela
+    if ((await b.query("select obj_description(to_regnamespace('pdv')::oid, 'pg_namespace') m")).rows[0].m === marca) return;
+    const antiga = !(await b.query("select 1 from information_schema.columns where table_schema = 'pdv' and table_name = 'usuarios' and column_name = 'sem_pin'")).rows.length;
+    await sql(); if (antiga) await b.exec("update pdv.usuarios set sem_pin = true, pin_hash = null where nome = 'Bruno' and papel = 'vendedor'");
+    return;
+  }
   const codigo = (await sql()).split(': ')[1], { guardar } = await import('./banco.js'), { assinar } = await import('./sessao.js');
   const a = await rpc('pdv_instalar', { p_codigo: codigo, p_loja: 'Adega Exemplo', p_nome: 'Ana', p_pin: '246810', p_aparelho: 'Este aparelho' });
   await guardar('aparelho', { token: a.token, id: a.id, numero: a.numero, nome: a.nome });
   const s = await rpc('pdv_entrar', { p_aparelho: a.token, p_usuario: a.usuario_id, p_pin: '246810' }), g = (t, d) => rpc('pdv_gravar', { p_token: s.token, p_op: uuid(), p_tipo: t, p_dados: d });
-  const bruno = (await g('usuario_salvar', { nome: 'Bruno', papel: 'vendedor', pin: '1234', cor: '#C2311E' })).id;
+  const bruno = (await g('usuario_salvar', { nome: 'Bruno', papel: 'vendedor', sem_pin: true, cor: '#C2311E' })).id;
   await g('loja_salvar', { nome: 'Adega Exemplo', config: { taxa_entrega: 8, limite_fiado: 100 } });
   const cat = {}; for (const [n, c] of [['Cervejas', '#D97A00'], ['Refrigerantes', '#C2311E'], ['Destilados', '#6B4B2A'], ['Doses', '#7A3E9D'], ['Salgados', '#7D7F00'], ['Doces', '#B3446C'], ['Outros', '#4B5A63']]) cat[n] = (await g('categoria_salvar', { nome: n, cor: c })).id;
   const P = {}, p = async (nome, c, preco, custo, est, min, mais = {}) => { P[nome] = { preco, id: (await g('produto_salvar', { nome, categoria_id: cat[c], preco, custo, estoque_inicial: est, estoque_min: min, ...mais })).id }; };

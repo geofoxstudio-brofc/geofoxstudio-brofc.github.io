@@ -142,6 +142,25 @@ ok('importação', r.novos === 1 && r.atualizados === 1);
 ok('backup sem segredos', !/pin_hash|token_hash|"token"/.test(JSON.stringify(await rpc('pdv_exportar', { p_token: adm.token }))));
 ok('backup diário existe', (await rpc('pdv_backups', { p_token: adm.token })).length >= 0);
 
+// vendedor sem PIN
+{
+  const entra = (u, p) => rpc('pdv_entrar', { p_aparelho: cel.token, p_usuario: u, p_pin: p }), novo = d => g(adm, 'usuario_salvar', { papel: 'vendedor', ...d });
+  const caio = (await novo({ nome: 'Caio' })).id, s = await entra(caio, ''); ok('vendedor sem PIN entra', s.token && s.usuario.sem_pin);
+  ok('aparelho sabe quem não tem PIN', JSON.stringify((await rpc('pdv_perfis', { p_aparelho: cel.token })).usuarios.filter(u => u.sem_pin).map(u => u.nome)) === '["Caio"]');
+  await falha('Admin sempre com PIN', novo({ nome: 'Rui', papel: 'admin', sem_pin: true }), /Admin precisa de um PIN/);
+  await falha('pediu PIN e não escolheu', novo({ nome: 'Rui', sem_pin: false }), /Escolha um PIN/);
+  await falha('sem PIN não vira Admin sem escolher um', novo({ id: caio, nome: 'Caio', papel: 'admin', sem_pin: true }), /PIN de 6 números/);
+  await falha('sem PIN não cria o próprio', g(s, 'meu_pin', { atual: '', novo: '8520' }), /Só o Admin/);
+  await falha('sem PIN continua sem mexer no estoque', g(s, 'estoque_mover', { tipo: 'entrada', itens: [] }), /Admin/);
+  for (let i = 0; i < 6; i++) r = await entra(bru, ''); ok('quem tem PIN não entra sem ele, e isso não gasta tentativa', r.erro === 'digite' && (await entra(bru, '1357')).token);
+  for (let i = 0; i < 2; i++) r = await entra(adm.usuario.id, ''); ok('Admin não entra sem PIN', r.erro === 'digite');
+  await novo({ id: caio, nome: 'Caio', sem_pin: false, pin: '2468' }); await falha('entrada antiga cai', rpc('pdv_sincronizar', { p_token: s.token, p_desde: 0 }), /Entre de novo/);
+  ok('PIN novo passa a valer', (await entra(caio, '')).erro === 'digite' && (await entra(caio, '1111')).erro === 'pin' && (await entra(caio, '2468')).token);
+  await novo({ id: caio, nome: 'Caio B' }); ok('mudar só o nome mantém o PIN', (await entra(caio, '')).erro === 'digite');
+  await novo({ id: caio, nome: 'Caio B', sem_pin: true }); ok('tirar o PIN', (await entra(caio, '')).token);
+}
+const ven2 = await rpc('pdv_entrar', { p_aparelho: cel.token, p_usuario: bru, p_pin: '1357' }); ven.token = ven2.token;
+
 // últimas vendas no Início
 const va = id(); await g(adm, 'venda', { ...venda(va, [{ produto_id: lata, qtd: 2, preco: 6 }, { produto_id: dose, qtd: 1, preco: 10 }], [{ forma: 'pix', valor: 12 }, { forma: 'dinheiro', valor: 10 }]), vendedor_id: pc.usuario_id });
 const ia = await rpc('pdv_inicio', { p_token: adm.token }), iv = await rpc('pdv_inicio', { p_token: ven.token }), u = ia.vendas.find(v => v.id === va);
@@ -153,5 +172,5 @@ ok('vendedor só recebe as dele, sem custo nem lucro', iv.vendas.length > 0 && !
 for (let i = 0; i < 5; i++) r = await rpc('pdv_entrar', { p_aparelho: cel.token, p_usuario: bru, p_pin: '0001' });
 ok('PIN certo espera depois de 5 erros', (await rpc('pdv_entrar', { p_aparelho: cel.token, p_usuario: bru, p_pin: '1357' })).erro === 'espera');
 await g(adm, 'aparelho_salvar', { id: cel.id, remover: true });
-await falha('aparelho removido', rpc('pdv_sincronizar', { p_token: ven.token, p_desde: 0 }), /PIN/);
+await falha('aparelho removido', rpc('pdv_sincronizar', { p_token: ven.token, p_desde: 0 }), /Entre de novo/);
 console.log(`Servidor: ${n} verificações OK`);

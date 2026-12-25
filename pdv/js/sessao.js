@@ -11,7 +11,7 @@ export async function assinar(texto, token) {
   return hex(await crypto.subtle.sign('HMAC', k, enc.encode(texto)));
 }
 async function chaveDoPin(pin, sal) {
-  const k = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
+  const k = await crypto.subtle.importKey('raw', enc.encode(pin || 'sem PIN'), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 310000 }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 // O "cofre" guarda a sessão de cada pessoa trancada pelo PIN dela: é o que permite entrar sem internet.
@@ -74,15 +74,17 @@ async function obterSessao(usuario, pin) {
   try {
     const r = await rpc('pdv_entrar', { p_aparelho: E.aparelho.token, p_usuario: usuario, p_pin: pin }, 8000);
     if (r.erro === 'pin' || r.erro === 'espera') throw new Error(errosPin(r));
+    if (r.erro === 'digite') { atualizarPerfis(); throw Object.assign(new Error('Agora é preciso digitar o PIN.'), { pedePin: true }); }
     if (r.erro === 'removido') { mudar({ removido: true }); throw new Error('Este aparelho foi desconectado pelo Admin.'); }
     if (r.erro) throw new Error('Este usuário não está mais ativo.');
-    await trancar(usuario, pin, r);
+    await trancar(usuario, r.usuario.sem_pin ? '' : pin, r);
     errosLocais = 0;
     return r;
   } catch (e) {
     if (!(e instanceof SemRede)) throw e;
     const s = await destrancar(usuario, pin);
     if (s === null) throw new Error((local ? new SemRede().message : 'Sem internet.') + ' Na primeira vez de cada pessoa é preciso ter conexão.');
+    if (s === false && !pin) throw Object.assign(new Error('Sem conexão agora. Só desta vez, use o PIN antigo.'), { pedePin: true });
     if (s === false) {
       if (++errosLocais >= 5) { travadoAte = Date.now() + 60000; errosLocais = 0; }
       throw new Error('PIN incorreto.');
