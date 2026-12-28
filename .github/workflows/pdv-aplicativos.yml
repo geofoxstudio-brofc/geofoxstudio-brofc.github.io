@@ -22,12 +22,12 @@ jobs:
           curl -sSLO https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-win32-x64.zip
           curl -sSL https://github.com/electron/electron/releases/download/v$ELECTRON/SHASUMS256.txt | grep " \*electron-v$ELECTRON-win32-x64.zip" | sha256sum -c
           keytool -genkeypair -keystore teste.jks -storetype PKCS12 -storepass teste123 -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=Teste
-      - env: { SENHA: teste123, RAPIDO: 1 }
+      - env: { SENHA: teste123 }
         run: |
           F=$PWD/ferr; export SAIDA=$PWD/saida CHAVE=$F/teste.jks ANDROID_JAR=/usr/lib/android-sdk/platforms/android-23/android.jar ELECTRON_WIN=$F/electron-v$ELECTRON-win32-x64.zip RESEDIT=$F/node_modules PG_WIN=$F/package/native VC=$F/vc PG_NPM=$F/node_modules
           git worktree add -q velho 0cb7684 # a versão 1.3.0, para testar a atualização
           export PG_TGZ=$(ls $F/embedded-postgres-windows-x64-*.tgz); sha256sum $PG_TGZ
-          TRABALHO=$PWD/t bash pdv/apps/montar.sh exe-leve & TRABALHO=$PWD/t2 bash velho/pdv/apps/montar.sh exe; wait; ls -la saida; test $(ls saida | wc -l) = 2
+          TRABALHO=$PWD/t bash pdv/apps/montar.sh exe-leve & TRABALHO=$PWD/t2 RAPIDO=1 bash velho/pdv/apps/montar.sh exe; wait; ls -la saida; test $(ls saida | wc -l) = 2
           (cd t/win && find . -type f -print0 | xargs -0 sha256sum) > saida/arquivos.txt; wc -l saida/arquivos.txt
       - uses: actions/upload-artifact@v4
         with: { name: 'instalador-${{ matrix.tipo }}', path: saida/, retention-days: 1, compression-level: 0 }
@@ -54,7 +54,7 @@ jobs:
           if ('${{ matrix.caso }}' -eq 'novo') {
             $t = Get-Date; $x = Start-Process $i -PassThru; for ($k = 0; $k -lt 14; $k++) { Start-Sleep -Milliseconds 700; if ($k -lt 8 -or $k -eq 13) { Tela "p$k" } }
             for ($k = 0; $k -lt 150 -and -not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Sistema-Disk.lnk"); $k++) { Start-Sleep 1 }; Start-Sleep 8; Tela 'z-fim'; "instalou em $([int]((Get-Date) - $t).TotalSeconds) s"; Stop-Process $x -Force -ErrorAction SilentlyContinue; Mata
-            Iguais $d; Diz 'temporarios apagados ou so da janela aberta' $true
+            Iguais $d
             $env:TAMPINHA_DADOS = "$env:TEMP\demo"; node pdv/testes/instalado.mjs pc $p $b; $script:erro += $LASTEXITCODE; Mata
             $def = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($def) { & $def -SignatureUpdate | Select-Object -Last 2; & $def -Scan -ScanType 3 -File $i -DisableRemediation; Diz 'Defender nao acusa o instalador' ($LASTEXITCODE -eq 0) } else { 'sem Defender aqui' }
@@ -73,8 +73,8 @@ jobs:
             $x = Start-Process $i -PassThru; Start-Sleep 45; Tela 'sem-internet'; Stop-Process $x -Force -ErrorAction SilentlyContinue
             Set-Content $h "$orig`r`n127.0.0.1 registry.npmjs.org`r`n"; ipconfig /flushdns | Out-Null; $x = Start-Process -Wait -PassThru $i -ArgumentList '/S'; Diz 'cai no segundo arquivo: tambem nao mexe' ($x.ExitCode -ne 0 -and (Get-FileHash $p).Hash -eq $antes)
             Set-Content $h $orig; ipconfig /flushdns | Out-Null
-            $a = 'C:\Users\Public\Joao Acao'.Replace('Joao', "Jo$([char]227)o").Replace('Acao', "A$([char]231)$([char]227)o"); New-Item -ItemType Directory -Force "$a\tmp" | Out-Null; $env:TEMP = "$a\tmp"; $env:TMP = "$a\tmp"
-            $x = Start-Process -PassThru $i -ArgumentList '/S', "/D=$a\Sistema-Disk"; $q = 0; for ($k = 0; $k -lt 400 -and -not $x.HasExited; $k++) { Start-Sleep -Milliseconds 120; if ($q -lt 3) { $c = Get-Process curl -ErrorAction SilentlyContinue; if ($c) { $s = (Get-ChildItem "$a\tmp\ns*\e.zip" -ErrorAction SilentlyContinue).Length; Stop-Process $c -Force -ErrorAction SilentlyContinue; $q++; "derrubei o download $q (tinha $s)" } } }; $x.WaitForExit(); "saida $($x.ExitCode)"
+            $a = 'C:\Users\Public\Joao Acao'.Replace('Joao', "Jo$([char]227)o").Replace('Acao', "A$([char]231)$([char]227)o"); New-Item -ItemType Directory -Force "$a\tmp" | Out-Null; $env:TEMP = "$a\tmp"; $env:TMP = "$a\tmp"; netsh advfirewall firewall delete rule name=Sistema-Disk | Out-Null # começa sem a permissão, como num PC novo
+            $x = Start-Process -PassThru $i -ArgumentList '/S', "/D=$a\Sistema-Disk"; $q = 0; for ($k = 0; $k -lt 6000 -and -not $x.HasExited; $k++) { Start-Sleep -Milliseconds 15; if ($q -lt 3) { $c = Get-Process curl -ErrorAction SilentlyContinue; $s = 0; $g = Get-ChildItem "$a\tmp\ns*\e.zip" -ErrorAction SilentlyContinue; if ($g) { try { $y = [IO.File]::Open($g.FullName, 'Open', 'Read', 'ReadWrite,Delete'); $s = $y.Length; $y.Close() } catch {} }; if ($c -and $s -gt (1 + $q) * 2e7) { Stop-Process $c -Force -ErrorAction SilentlyContinue; $q++; "derrubei o download $q (tinha $s)" } } }; $x.WaitForExit(); "saida $($x.ExitCode)"
             Diz 'continua depois de cair' ($q -gt 0 -and $x.ExitCode -eq 0); Iguais "$a\Sistema-Disk"; $env:TAMPINHA_DADOS = "$a\dados"; $env:TAMPINHA_COPIAS = "$a\copias"
             node pdv/testes/instalado-loja.mjs pc "$a\Sistema-Disk\Sistema-Disk.exe" $b; $script:erro += $LASTEXITCODE; Mata
           }

@@ -4,7 +4,7 @@ Tudo fica guardado no PC da loja. Não precisa de internet, de conta nem de mens
 
 ## 1. No PC da loja (Windows 10 ou 11)
 
-1. Abra o arquivo **Sistema-Disk-1.4.0-instalador.exe**.
+1. Abra o arquivo **Sistema-Disk-1.4.0-instalador.exe**. Se veio o **instalador-leve**, este PC precisa de internet só na hora de instalar: ele baixa cerca de 200 MB.
 2. O Windows deve mostrar um aviso azul, porque o programa não tem o selo pago da Microsoft. Clique em **Mais informações** e em **Executar assim mesmo**.
 3. Depois ele pergunta se o Sistema-Disk pode fazer alterações. Clique em **Sim**: é o que deixa os celulares falarem com o PC.
 4. O Sistema-Disk abre sozinho. Preencha o nome da loja, o seu nome e um PIN de 6 números.

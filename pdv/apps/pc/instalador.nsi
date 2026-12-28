@@ -147,9 +147,11 @@ Function Preparar
   vpatch::vpatchfile "$PLUGINSDIR\remendo.pat" "$PLUGINSDIR\n\electron.exe" "$PLUGINSDIR\n\Sistema-Disk.exe"
   Pop $3
   StrCpy $4 "$0 $1 $2 $3"
+  SetDetailsPrint none
   Delete "$PLUGINSDIR\n\electron.exe"
   Delete "$PLUGINSDIR\e.zip"
   Delete "$PLUGINSDIR\p.tgz"
+  SetDetailsPrint both
   StrCpy $Arq "n\Sistema-Disk.exe"
   StrCpy $Soma "${EXE_SOMA}"
   Call Confere
@@ -207,13 +209,27 @@ Section
   SetOutPath "$INSTDIR"
 !ifdef LEVE
   File /r "${LEVE}/*"
+  SetOutPath "$INSTDIR"
+  StrCpy $Arq "Sistema-Disk.exe"
+  DetailPrint "Colocando os arquivos no lugar..."
+  ; O xcopy troca sempre. O robocopy pulava arquivo de mesmo tamanho e mesma data, mesmo com outro conteúdo.
   ${Do}
-    nsExec::Exec '"$WINDIR\Sysnative\robocopy.exe" "$PLUGINSDIR\n" "$INSTDIR" /E /MOVE /IS /IT /R:15 /W:1 /NFL /NDL /NJH /NJS /NP'
-    Pop $0
-    ${If} $0 < 8
+    StrCpy $1 0
+    ${Do}
+      nsExec::Exec '"$WINDIR\Sysnative\xcopy.exe" "$PLUGINSDIR\n" "$INSTDIR" /E /I /H /R /K /Y /Q'
+      Pop $0
+      StrCpy $4 $0
+      Call Confere
+      ${If} "$4 $0" == "0 0"
+        ${ExitDo}
+      ${EndIf}
+      Sleep 1000
+      IntOp $1 $1 + 1
+    ${LoopUntil} $1 > 10
+    ${If} "$4 $0" == "0 0"
       ${ExitDo}
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Não consegui copiar os arquivos do programa (código $0). Feche o Sistema-Disk, se estiver aberto, e clique em Repetir." /SD IDCANCEL IDRETRY copiar
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Não consegui copiar os arquivos do programa (código $4). Feche o Sistema-Disk, se estiver aberto, e clique em Repetir." /SD IDCANCEL IDRETRY copiar
     SetErrorLevel 2
     Abort "A instalação não terminou. Abra o instalador de novo."
     copiar:
