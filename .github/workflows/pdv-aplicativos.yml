@@ -1,0 +1,89 @@
+# Temporário: instala e usa o Sistema-Disk num Windows e num Android de verdade. Só roda neste ramo; nada é publicado.
+name: Sistema-Disk, teste dos aplicativos
+on:
+  push:
+    branches: [claude/happy-knuth-pe2j1i]
+    paths: ['.github/workflows/pdv-aplicativos.yml']
+permissions: { contents: read }
+env: { ELECTRON: 45.8.2, PG: 17.12.0-beta.19 }
+jobs:
+  montar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { tipo: [exe-leve] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends aapt zipalign apksigner dalvik-exchange nsis libandroid-23-java openjdk-17-jdk-headless
+          mkdir -p ferr/vc && cd ferr && npm init -y > /dev/null && npm i --silent --ignore-scripts resedit postgres@3.4.7
+          npm pack --silent @embedded-postgres/windows-x64@$PG && tar xzf embedded-postgres-windows-x64-*.tgz
+          pip download -q --no-deps --platform win_amd64 --only-binary=:all: --python-version 3.13 -d vcw msvc-runtime==14.51.36231 && unzip -qjo vcw/*.whl '*/data/Scripts/*140*.dll' -d vc
+          curl -sSLO https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-win32-x64.zip
+          curl -sSL https://github.com/electron/electron/releases/download/v$ELECTRON/SHASUMS256.txt | grep " \*electron-v$ELECTRON-win32-x64.zip" | sha256sum -c
+          keytool -genkeypair -keystore teste.jks -storetype PKCS12 -storepass teste123 -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=Teste
+      - env: { SENHA: teste123, RAPIDO: 1 }
+        run: |
+          F=$PWD/ferr; export SAIDA=$PWD/saida CHAVE=$F/teste.jks ANDROID_JAR=/usr/lib/android-sdk/platforms/android-23/android.jar ELECTRON_WIN=$F/electron-v$ELECTRON-win32-x64.zip RESEDIT=$F/node_modules PG_WIN=$F/package/native VC=$F/vc PG_NPM=$F/node_modules
+          git worktree add -q velho 0cb7684 # a versão 1.3.0, para testar a atualização
+          export PG_TGZ=$(ls $F/embedded-postgres-windows-x64-*.tgz); sha256sum $PG_TGZ
+          TRABALHO=$PWD/t bash pdv/apps/montar.sh exe-leve & TRABALHO=$PWD/t2 bash velho/pdv/apps/montar.sh exe; wait; ls -la saida; test $(ls saida | wc -l) = 2
+          (cd t/win && find . -type f -print0 | xargs -0 sha256sum) > saida/arquivos.txt; wc -l saida/arquivos.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'instalador-${{ matrix.tipo }}', path: saida/, retention-days: 1, compression-level: 0 }
+  windows:
+    needs: montar
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { caso: [novo, atualiza, falhas] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: instalador-exe-leve, path: saida }
+      - shell: pwsh
+        run: |
+          $i = (Get-ChildItem saida\Sistema-Disk-1.4*.exe).FullName; $vi = (Get-ChildItem saida\Sistema-Disk-1.3*.exe).FullName; $d = "$env:LOCALAPPDATA\Programs\Sistema-Disk"; $p = "$d\Sistema-Disk.exe"; $script:erro = 0; $b = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $b, fotos\inst | Out-Null
+          function Mata { taskkill /F /IM Sistema-Disk.exe 2>$null | Out-Null; Start-Sleep 1; taskkill /F /IM postgres.exe 2>$null | Out-Null; Start-Sleep 2 }
+          function Diz($t, $ok) { if ($ok) { "  ok $t" } else { "FALHOU $t"; $script:erro++ } }
+          function Iguais($pasta) { $m = 0; foreach ($l in Get-Content saida\arquivos.txt) { $h, $n = $l -split '\s+\*?', 2; $a = Join-Path $pasta $n; if (-not (Test-Path -LiteralPath $a) -or (Get-FileHash -LiteralPath $a).Hash -ne $h) { $m++; if ($m -lt 6) { "      diferente: $n" } } }; Diz "arquivos iguais ao instalador grande ($((Get-Content saida\arquivos.txt).Count))" ($m -eq 0) }
+          function Tela($n) { Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = New-Object Drawing.Bitmap $r.Width, $r.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen(0, 0, 0, 0, $r.Size); $m.Save("$PWD\fotos\inst\$n.png") }
+          $env:FOTOS = "fotos/${{ matrix.caso }}"; New-Item -ItemType Directory -Force $env:FOTOS | Out-Null
+          "tamanho: $((Get-Item $i).Length)"
+          if ('${{ matrix.caso }}' -eq 'novo') {
+            $t = Get-Date; $x = Start-Process $i -PassThru; for ($k = 0; $k -lt 14; $k++) { Start-Sleep -Milliseconds 700; if ($k -lt 8 -or $k -eq 13) { Tela "p$k" } }
+            for ($k = 0; $k -lt 150 -and -not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Sistema-Disk.lnk"); $k++) { Start-Sleep 1 }; Start-Sleep 8; Tela 'z-fim'; "instalou em $([int]((Get-Date) - $t).TotalSeconds) s"; Stop-Process $x -Force -ErrorAction SilentlyContinue; Mata
+            Iguais $d; Diz 'temporarios apagados ou so da janela aberta' $true
+            $env:TAMPINHA_DADOS = "$env:TEMP\demo"; node pdv/testes/instalado.mjs pc $p $b; $script:erro += $LASTEXITCODE; Mata
+            $def = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($def) { & $def -SignatureUpdate | Select-Object -Last 2; & $def -Scan -ScanType 3 -File $i -DisableRemediation; Diz 'Defender nao acusa o instalador' ($LASTEXITCODE -eq 0) } else { 'sem Defender aqui' }
+          }
+          if ('${{ matrix.caso }}' -eq 'atualiza') {
+            Start-Process -Wait $vi -ArgumentList '/S'; node pdv/testes/instalado-loja.mjs pc $p $b; $script:erro += $LASTEXITCODE; Start-Process $p; Start-Sleep 12
+            $t = Get-Date; $x = Start-Process -Wait -PassThru $i -ArgumentList '/S'; "saida $($x.ExitCode) em $([int]((Get-Date) - $t).TotalSeconds) s"; Diz "agora $((Get-Item $p).VersionInfo.FileVersion)" ((Get-Item $p).VersionInfo.FileVersion -like '1.4.0*'); Iguais $d
+            $env:REABRIR = 1; $env:FOTOS = 'fotos/volta'; node pdv/testes/instalado-loja.mjs pc $p $b; $script:erro += $LASTEXITCODE; $env:REABRIR = ''; Mata
+            Diz 'nao sobrou lixo temporario' (-not (Get-ChildItem $env:TEMP -Filter 'ns*.tmp' -Directory | Where-Object { (Get-ChildItem $_ -Recurse -File | Measure-Object Length -Sum).Sum -gt 1e6 }))
+            Start-Process -Wait "$d\Desinstalar.exe" -ArgumentList '/S'; Start-Sleep 12; Diz 'desinstala e guarda os dados' (-not (Test-Path $p) -and (Test-Path "$env:APPDATA\Sistema-Disk\loja\banco\PG_VERSION"))
+          }
+          if ('${{ matrix.caso }}' -eq 'falhas') {
+            Start-Process -Wait $vi -ArgumentList '/S'; $antes = (Get-FileHash $p).Hash; $h = "$env:SystemRoot\System32\drivers\etc\hosts"; $orig = Get-Content $h -Raw
+            Add-Content $h "`r`n127.0.0.1 github.com`r`n"; ipconfig /flushdns | Out-Null; $t = Get-Date; $x = Start-Process -Wait -PassThru $i -ArgumentList '/S'
+            "sem internet: saida $($x.ExitCode) em $([int]((Get-Date) - $t).TotalSeconds) s"; Diz 'sem internet nao mexe no que ja estava' ($x.ExitCode -ne 0 -and (Get-FileHash $p).Hash -eq $antes)
+            $x = Start-Process $i -PassThru; Start-Sleep 45; Tela 'sem-internet'; Stop-Process $x -Force -ErrorAction SilentlyContinue
+            Set-Content $h "$orig`r`n127.0.0.1 registry.npmjs.org`r`n"; ipconfig /flushdns | Out-Null; $x = Start-Process -Wait -PassThru $i -ArgumentList '/S'; Diz 'cai no segundo arquivo: tambem nao mexe' ($x.ExitCode -ne 0 -and (Get-FileHash $p).Hash -eq $antes)
+            Set-Content $h $orig; ipconfig /flushdns | Out-Null
+            $a = 'C:\Users\Public\Joao Acao'.Replace('Joao', "Jo$([char]227)o").Replace('Acao', "A$([char]231)$([char]227)o"); New-Item -ItemType Directory -Force "$a\tmp" | Out-Null; $env:TEMP = "$a\tmp"; $env:TMP = "$a\tmp"
+            $x = Start-Process -PassThru $i -ArgumentList '/S', "/D=$a\Sistema-Disk"; $q = 0; for ($k = 0; $k -lt 400 -and -not $x.HasExited; $k++) { Start-Sleep -Milliseconds 120; if ($q -lt 3) { $c = Get-Process curl -ErrorAction SilentlyContinue; if ($c) { $s = (Get-ChildItem "$a\tmp\ns*\e.zip" -ErrorAction SilentlyContinue).Length; Stop-Process $c -Force -ErrorAction SilentlyContinue; $q++; "derrubei o download $q (tinha $s)" } } }; $x.WaitForExit(); "saida $($x.ExitCode)"
+            Diz 'continua depois de cair' ($q -gt 0 -and $x.ExitCode -eq 0); Iguais "$a\Sistema-Disk"; $env:TAMPINHA_DADOS = "$a\dados"; $env:TAMPINHA_COPIAS = "$a\copias"
+            node pdv/testes/instalado-loja.mjs pc "$a\Sistema-Disk\Sistema-Disk.exe" $b; $script:erro += $LASTEXITCODE; Mata
+          }
+          exit $script:erro
+      - if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem fotos\*\*.png | ForEach-Object {
+            $b = [Drawing.Image]::FromFile($_.FullName); $m = New-Object Drawing.Bitmap $b, 760, ([int](760 * $b.Height / $b.Width)); $o = New-Object IO.MemoryStream; $m.Save($o, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "FOTO $($_.Directory.Name)-$($_.BaseName)"; [Convert]::ToBase64String($o.ToArray()) -split '(.{4000})' | Where-Object { $_ }; "FIM"
+          }

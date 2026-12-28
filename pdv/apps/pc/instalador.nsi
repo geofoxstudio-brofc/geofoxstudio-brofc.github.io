@@ -41,6 +41,123 @@ Function .onInit
     Abort
   ${EndIf}
 FunctionEnd
+!ifdef LEVE
+; Instalador leve: busca as partes grandes nos sites oficiais e confere cada uma pela soma SHA-256 antes de usar.
+; Tudo é baixado e montado numa pasta temporária: se faltar internet, a versão que já estava no PC continua como estava.
+Var Url
+Var Arq
+Var Soma
+Var Total
+Var Nome
+!macro PARAR_AQUI TEXTO
+  MessageBox MB_ICONSTOP "${TEXTO}$\n$\nNada foi mudado neste PC." /SD IDOK
+  SetErrorLevel 2
+  Abort "Não instalado."
+!macroend
+Function Confere ; $0 = 0 quando $Arq é exatamente o arquivo esperado
+  nsExec::Exec 'cmd /c certutil -hashfile "$Arq" SHA256 | "$SYSDIR\find.exe" /I "$Soma"'
+  Pop $0
+FunctionEnd
+Function Baixar
+  DetailPrint "Baixando $Nome ($Total MB)..."
+  ${Do}
+    StrCpy $R9 0
+    ${Do}
+      IntOp $R9 $R9 + 1
+      StrCpy $R8 ""
+      ${If} $R9 > 2 ; redes que bloqueiam a consulta do certificado. O arquivo é conferido pela soma do mesmo jeito
+        StrCpy $R8 "--ssl-no-revoke"
+      ${EndIf}
+      ; O curl do próprio Windows, sem janela. Continua de onde parou se a internet cair.
+      StrCpy $R7 '"$WINDIR\Sysnative\curl.exe" -s -S -L --fail --connect-timeout 30 --speed-limit 1000 --speed-time 60 $R8 -C - -o "$Arq" "$Url"'
+      System::Call '*(i68,i0,i0,i0,i0,i0,i0,i0,i0,i0,i0,i0,i0,i0,i0,i0,i0)p.r4'
+      System::Call '*(i0,i0,i0,i0)p.r5'
+      System::Call 'kernel32::CreateProcessW(p0,w R7,p0,p0,i0,i0x08000000,p0,w "$PLUGINSDIR",p r4,p r5)i.r6'
+      ${If} $6 <> 0
+        System::Call '*$5(p.r6,p.r7)'
+        ${Do}
+          System::Call 'kernel32::WaitForSingleObject(p r6,i500)i.r0'
+          System::Call 'kernel32::CreateFileW(w "$PLUGINSDIR\$Arq",i0x80000000,i7,p0,i3,i0,p0)p.r1'
+          ${If} $1 <> -1
+            System::Call 'kernel32::GetFileSize(p r1,p0)i.r2'
+            System::Call 'kernel32::CloseHandle(p r1)'
+            IntOp $2 $2 / 1000000
+            SetDetailsPrint textonly
+            DetailPrint "Baixando $Nome: $2 de $Total MB"
+            SetDetailsPrint both
+          ${EndIf}
+        ${LoopUntil} $0 <> 258
+        System::Call 'kernel32::GetExitCodeProcess(p r6,*i.r3)'
+        System::Call 'kernel32::CloseHandle(p r6)'
+        System::Call 'kernel32::CloseHandle(p r7)'
+      ${Else}
+        StrCpy $3 1
+      ${EndIf}
+      System::Free $4
+      System::Free $5
+      Call Confere
+      ${If} $0 = 0
+        Return
+      ${EndIf}
+      ${If} $3 = 0 ; chegou inteiro, mas não é o arquivo certo
+      ${OrIf} $3 = 22
+      ${OrIf} $3 = 33
+        Delete "$Arq"
+      ${EndIf}
+      DetailPrint "A internet falhou (código $3). Tentando de novo..."
+      Sleep 2500
+    ${LoopUntil} $R9 >= 6
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Não consegui baixar uma parte do programa. Confira se este PC está com internet e clique em Repetir. O que já baixou não se perde." /SD IDCANCEL IDRETRY repetir
+    SetErrorLevel 2
+    DetailPrint "Nada foi mudado neste PC."
+    Abort "Não instalado: faltou internet."
+    repetir:
+  ${Loop}
+FunctionEnd
+Function Preparar
+  ${IfNot} ${FileExists} "$WINDIR\Sysnative\curl.exe"
+  ${OrIfNot} ${FileExists} "$WINDIR\Sysnative\tar.exe"
+    !insertmacro PARAR_AQUI "Este Windows está desatualizado. Rode o Windows Update e abra o instalador de novo."
+  ${EndIf}
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=lista.txt" "${LISTA}"
+  File "/oname=remendo.pat" "${REMENDO}"
+  CreateDirectory "$PLUGINSDIR\n\resources\app\pg"
+  StrCpy $Url "${E_URL}"
+  StrCpy $Arq "e.zip"
+  StrCpy $Soma "${E_SOMA}"
+  StrCpy $Total "${E_MB}"
+  StrCpy $Nome "a base do programa"
+  Call Baixar
+  StrCpy $Url "${P_URL}"
+  StrCpy $Arq "p.tgz"
+  StrCpy $Soma "${P_SOMA}"
+  StrCpy $Total "${P_MB}"
+  StrCpy $Nome "o banco de dados"
+  Call Baixar
+  DetailPrint "Preparando os arquivos..."
+  ; Nomes relativos: o caminho pode ter acento.
+  nsExec::Exec '"$WINDIR\Sysnative\tar.exe" -xf e.zip -C n --exclude locales/* --exclude resources/default_app.asar'
+  Pop $0
+  nsExec::Exec '"$WINDIR\Sysnative\tar.exe" -xf e.zip -C n locales/pt-BR.pak locales/en-US.pak'
+  Pop $1
+  nsExec::Exec '"$WINDIR\Sysnative\tar.exe" -xf p.tgz -C n/resources/app/pg --strip-components 2 -T lista.txt'
+  Pop $2
+  vpatch::vpatchfile "$PLUGINSDIR\remendo.pat" "$PLUGINSDIR\n\electron.exe" "$PLUGINSDIR\n\Sistema-Disk.exe"
+  Pop $3
+  StrCpy $4 "$0 $1 $2 $3"
+  Delete "$PLUGINSDIR\n\electron.exe"
+  Delete "$PLUGINSDIR\e.zip"
+  Delete "$PLUGINSDIR\p.tgz"
+  StrCpy $Arq "n\Sistema-Disk.exe"
+  StrCpy $Soma "${EXE_SOMA}"
+  Call Confere
+  ${If} "$0 $4" != "0 0 0 0 OK"
+    !insertmacro PARAR_AQUI "Não consegui preparar os arquivos ($4). Confira se há pelo menos 1 GB livre no disco e abra o instalador de novo."
+  ${EndIf}
+FunctionEnd
+!endif
 ; Fecha direito: o programa desliga o banco antes de sair. Se não responder, fecha à força e o banco se recupera na próxima vez.
 !macro PARAR_BANCO PASTA DADOS
   ${If} ${FileExists} "${DADOS}\loja\banco\postmaster.pid"
@@ -75,6 +192,9 @@ FunctionEnd
 !macroend
 
 Section
+!ifdef LEVE
+  Call Preparar
+!endif
   ReadRegStr $2 HKCU "${CHAVE_ANTIGA}" "InstallLocation"
   ${If} $2 != ""
   ${AndIfNot} ${FileExists} "$2\Tampinha.exe"
@@ -85,7 +205,22 @@ Section
   ${EndIf}
   !insertmacro FECHAR "$INSTDIR" "Sistema-Disk.exe"
   SetOutPath "$INSTDIR"
+!ifdef LEVE
+  File /r "${LEVE}/*"
+  ${Do}
+    nsExec::Exec '"$WINDIR\Sysnative\robocopy.exe" "$PLUGINSDIR\n" "$INSTDIR" /E /MOVE /IS /IT /R:15 /W:1 /NFL /NDL /NJH /NJS /NP'
+    Pop $0
+    ${If} $0 < 8
+      ${ExitDo}
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Não consegui copiar os arquivos do programa (código $0). Feche o Sistema-Disk, se estiver aberto, e clique em Repetir." /SD IDCANCEL IDRETRY copiar
+    SetErrorLevel 2
+    Abort "A instalação não terminou. Abra o instalador de novo."
+    copiar:
+  ${Loop}
+!else
   File /r "${PASTA}/*"
+!endif
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   CreateShortCut "$DESKTOP\Sistema-Disk.lnk" "$INSTDIR\Sistema-Disk.exe"
   CreateShortCut "$SMPROGRAMS\Sistema-Disk.lnk" "$INSTDIR\Sistema-Disk.exe"
